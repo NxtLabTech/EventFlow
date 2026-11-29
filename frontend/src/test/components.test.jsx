@@ -74,6 +74,29 @@ describe('RegistrationForm', () => {
 });
 
 describe('EventsList', () => {
+  test('shows loading state while events are being fetched', async () => {
+    let resolveFetch;
+
+    globalThis.fetch = vi.fn(
+      () => new Promise((resolve) => {
+        resolveFetch = resolve;
+      })
+    );
+
+    render(<MemoryRouter><EventsList /></MemoryRouter>);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading events...');
+    expect(screen.queryByText('No events yet')).not.toBeInTheDocument();
+
+    resolveFetch({
+      ok: true,
+      status: 200,
+      json: async () => [],
+    });
+
+    expect(await screen.findByText('No events yet')).toBeInTheDocument();
+  });
+
   test('shows the empty state when there are no events', async () => {
     mockFetch(200, []);
     render(<MemoryRouter><EventsList /></MemoryRouter>);
@@ -86,12 +109,13 @@ describe('EventsList', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Internal server error'));
   });
 
-  test('renders event cards', async () => {
+  test('renders event cards exactly once', async () => {
     mockFetch(200, [
       { _id: '1', title: 'Node Meetup', date: '2099-01-15T00:00:00.000Z', time: '18:30', location: 'Hyderabad', organizer: 'Org', capacity: 10 },
     ]);
     render(<MemoryRouter><EventsList /></MemoryRouter>);
     expect(await screen.findByText('Node Meetup')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Node Meetup/ })).toHaveLength(1);
   });
 });
 
