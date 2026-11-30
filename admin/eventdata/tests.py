@@ -51,6 +51,14 @@ class SyncTests(TestCase):
         self.assertEqual(Event.objects.count(), 1)
         self.assertEqual(Registration.objects.count(), 1)
 
+    def test_sync_excludes_events_awaiting_deletion_cleanup(self):
+        db = make_db()
+        db.events.update_one({}, {"$set": {"deleting": True}})
+
+        self.assertEqual(sync_from_mongo(db), (0, 0))
+        self.assertEqual(Event.objects.count(), 0)
+        self.assertEqual(Registration.objects.count(), 0)
+
 
 class AdminTests(TestCase):
     def setUp(self):

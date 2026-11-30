@@ -17,6 +17,13 @@ async function registerParticipant(req, res) {
 
   // The unique index turns a concurrent duplicate into a 409 via the error handler.
   const registration = await Registration.create({ ...value, eventId: event._id });
+  // An insert that started before deletion may have missed the registration cleanup.
+  try {
+    await findEventOr404(event._id);
+  } catch (error) {
+    await registration.deleteOne();
+    throw error;
+  }
   res.status(201).json(registration);
 }
 

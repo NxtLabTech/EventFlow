@@ -4,7 +4,7 @@ const HttpError = require('../utils/HttpError');
 const { validateEventInput } = require('../services/validation');
 
 async function findEventOr404(id) {
-  const event = await Event.findById(id);
+  const event = await Event.findById(id).active();
   if (!event) throw new HttpError(404, 'Event not found');
   return event;
 }
@@ -21,7 +21,7 @@ async function createEvent(req, res) {
 }
 
 async function listEvents(req, res) {
-  const events = await Event.find().sort({ date: 1, time: 1 });
+  const events = await Event.find().active().sort({ date: 1, time: 1 });
   res.json(events);
 }
 
@@ -42,15 +42,22 @@ async function updateEvent(req, res) {
     });
   }
 
-  event.set(data);
-  await event.save();
-  res.json(event);
+  const updated = await Event.findOneAndUpdate(
+    { _id: event._id },
+    { $set: data },
+    { returnDocument: 'after', runValidators: true }
+  ).active();
+  if (!updated) throw new HttpError(404, 'Event not found');
+  res.json(updated);
 }
 
 async function deleteEvent(req, res) {
-  const event = await findEventOr404(req.params.id);
-  await Registration.deleteMany({ eventId: event._id });
-  await event.deleteOne();
+  const id = req.params.id;
+  // Keep the event unavailable if cleanup fails so another DELETE can finish it.
+  const { matchedCount } = await Event.updateOne({ _id: id }, { $set: { deleting: true } });
+  const { deletedCount } = await Registration.deleteMany({ eventId: id });
+  if (!matchedCount && !deletedCount) throw new HttpError(404, 'Event not found');
+  if (matchedCount) await Event.deleteOne({ _id: id });
   res.json({ message: 'Event deleted' });
 }
 

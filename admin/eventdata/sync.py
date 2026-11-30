@@ -20,7 +20,7 @@ def sync_from_mongo(db):
         Event.objects.all().delete()
 
         events = {}
-        for doc in db["events"].find():
+        for doc in db["events"].find({"deleting": {"$ne": True}}):
             events[doc["_id"]] = Event.objects.create(
                 mongo_id=str(doc["_id"]),
                 title=doc["title"],

@@ -9,8 +9,13 @@ const eventSchema = new mongoose.Schema(
     location: { type: String, required: true, trim: true, maxlength: 200 },
     organizer: { type: String, required: true, trim: true, maxlength: 100 },
     capacity: { type: Number, required: true, min: 1 },
+    deleting: Boolean,
   },
   { timestamps: true }
 );
+
+eventSchema.query.active = function () {
+  return this.where('deleting').ne(true);
+};
 
 module.exports = mongoose.model('Event', eventSchema);
