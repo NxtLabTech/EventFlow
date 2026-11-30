@@ -7,12 +7,18 @@ function startOfTodayUTC() {
 }
 
 async function getStats(req, res) {
-  const [totalEvents, totalRegistrations, upcomingEvents] = await Promise.all([
-    Event.countDocuments(),
-    Registration.countDocuments(),
-    Event.countDocuments({ date: { $gte: startOfTodayUTC() } }),
+  const [totalEvents, registrationTotals, upcomingEvents] = await Promise.all([
+    Event.countDocuments().active(),
+    Registration.aggregate([
+      { $group: { _id: '$eventId', count: { $sum: 1 } } },
+      { $lookup: { from: Event.collection.name, localField: '_id', foreignField: '_id', as: 'event' } },
+      { $unwind: '$event' },
+      { $match: { 'event.deleting': { $ne: true } } },
+      { $group: { _id: null, count: { $sum: '$count' } } },
+    ]),
+    Event.countDocuments({ date: { $gte: startOfTodayUTC() } }).active(),
   ]);
-  res.json({ totalEvents, totalRegistrations, upcomingEvents });
+  res.json({ totalEvents, totalRegistrations: registrationTotals[0]?.count ?? 0, upcomingEvents });
 }
 
 module.exports = { getStats };

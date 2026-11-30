@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createRequire } from 'node:module';
+import { vi } from 'vitest';
 
 // Load the CommonJS app through require so the app and the tests share one Mongoose instance
 const require = createRequire(import.meta.url);
@@ -117,6 +118,97 @@ describe('events', () => {
     expect((await request(app).get(`/api/events/${event._id}`)).status).toBe(404);
     expect(await Registration.countDocuments()).toBe(0);
   });
+
+  test('leaves registrations intact if marking the event for deletion fails', async () => {
+    const event = await createEvent();
+    const path = `/api/events/${event._id}`;
+    await request(app).post(`${path}/register`).send({ name: 'A', email: 'a@x.com' }).expect(201);
+    const update = vi.spyOn(Event, 'updateOne').mockRejectedValueOnce(new Error('Database write failed'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      await request(app).delete(path).expect(500);
+    } finally {
+      update.mockRestore();
+      log.mockRestore();
+    }
+
+    const detail = await request(app).get(path).expect(200);
+    expect(detail.body.registrationCount).toBe(1);
+  });
+
+  test.each([
+    ['registration cleanup', Registration, 'deleteMany', 1],
+    ['event removal', Event, 'deleteOne', 0],
+  ])('hides the event and allows a retry when %s fails', async (stage, model, method, remaining) => {
+    const event = await createEvent();
+    const path = `/api/events/${event._id}`;
+    await request(app).post(`${path}/register`).send({ name: 'A', email: 'a@x.com' }).expect(201);
+    const cleanup = vi.spyOn(model, method).mockRejectedValueOnce(new Error(`Failed during ${stage}`));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      await request(app).delete(path).expect(500);
+    } finally {
+      cleanup.mockRestore();
+      log.mockRestore();
+    }
+
+    expect(await Registration.countDocuments({ eventId: event._id })).toBe(remaining);
+    await request(app).get(path).expect(404);
+    await request(app).get('/api/events').expect(200, []);
+    await request(app).put(path).send(validEvent()).expect(404);
+    await request(app).get(`${path}/registrations`).expect(404);
+    await request(app).post(`${path}/register`).send({ name: 'B', email: 'b@x.com' }).expect(404);
+    await request(app).get('/api/stats').expect(200, { totalEvents: 0, totalRegistrations: 0, upcomingEvents: 0 });
+
+    await request(app).delete(path).expect(200);
+    expect(await Registration.countDocuments({ eventId: event._id })).toBe(0);
+    expect(await Event.findById(event._id)).toBeNull();
+    await request(app).delete(path).expect(404);
+  });
+
+  test('rejects and removes an in-flight registration inserted after event deletion', async () => {
+    const event = await createEvent();
+    const path = `/api/events/${event._id}`;
+    let signalInsertReached;
+    const insertReached = new Promise((resolve) => { signalInsertReached = resolve; });
+    let resumeInsert;
+    const insertPaused = new Promise((resolve) => { resumeInsert = resolve; });
+    const insert = Registration.create.bind(Registration);
+    const create = vi.spyOn(Registration, 'create').mockImplementationOnce(async (...args) => {
+      signalInsertReached();
+      await insertPaused;
+      return insert(...args);
+    });
+    const registration = request(app).post(`${path}/register`)
+      .send({ name: 'A', email: 'a@x.com' }).then((response) => response);
+
+    try {
+      await Promise.race([
+        insertReached,
+        registration.then(() => { throw new Error('Registration completed before the insert was paused'); }),
+      ]);
+      await request(app).delete(path).expect(200);
+    } finally {
+      resumeInsert();
+      create.mockRestore();
+    }
+
+    expect((await registration).status).toBe(404);
+    expect(await Registration.countDocuments({ eventId: event._id })).toBe(0);
+  });
+
+  test('retries cleanup when a late insert outlives the deleted event', async () => {
+    const event = await createEvent();
+    const path = `/api/events/${event._id}`;
+    await request(app).delete(path).expect(200);
+    await Registration.create({ eventId: event._id, name: 'Late arrival', email: 'late@x.com' });
+
+    await request(app).delete(path).expect(200);
+    expect(await Registration.countDocuments({ eventId: event._id })).toBe(0);
+    await request(app).delete(path).expect(404);
+  });
 });
 
 describe('registrations', () => {
@@ -170,6 +262,7 @@ describe('stats & misc', () => {
     const upcoming = await createEvent({ date: '2099-01-01' });
     await createEvent({ date: '2000-01-01' });
     await request(app).post(`/api/events/${upcoming._id}/register`).send({ name: 'A', email: 'a@x.com' });
+    await Registration.create({ eventId: new mongoose.Types.ObjectId(), name: 'Orphan', email: 'orphan@x.com' });
     const res = await request(app).get('/api/stats');
     expect(res.body).toEqual({ totalEvents: 2, totalRegistrations: 1, upcomingEvents: 1 });
   });

@@ -13,7 +13,7 @@ React (5173) ──/api──▶ Express (5000) ──▶ MongoDB ◀── Fast
 - **Dates**: `date` is stored as a UTC-midnight `Date`, `time` as an `HH:MM` string. "Upcoming" = date >= start of today (UTC).
 - **Duplicate registrations**: an explicit check gives a friendly 409, and a unique index on `(eventId, email)` covers concurrent requests.
 - **Capacity**: checked before insert. Two simultaneous requests for the last seat could both succeed (documented limitation).
-- **Deleting an event** also deletes its registrations.
+- **Deleting an event** marks it unavailable before removing its registrations and then the event itself. Retrying the same DELETE resumes cleanup, including if a late registration was left behind after the event was removed. A registration that finishes inserting after the event becomes unavailable is rolled back. Analytics and the Django snapshot exclude events awaiting cleanup and registrations without an active event.
 - **FastAPI reads MongoDB directly** with PyMongo and returns three counts. It is read-only. Tests inject an in-memory `mongomock` database through a FastAPI dependency.
 - **Django + MongoDB**: Django has no first-class MongoDB support. Rather than pull in an experimental backend, Django keeps a SQLite snapshot filled by `sync_from_mongo`, and the admin is read-only. This shows Django admin without a duplicate second backend.
 - **Backend tests use Vitest** rather than Jest: Jest's sandbox breaks the MongoDB driver's client metadata handshake.

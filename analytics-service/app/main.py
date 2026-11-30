@@ -56,11 +56,21 @@ def event_stats(db: Database = Depends(get_db)) -> EventStats:
     """Read-only statistics computed straight from the MongoDB collections
     the Express backend writes to (`events` and `registrations`)."""
     today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    active_event = {"deleting": {"$ne": True}}
     try:
+        registration_totals = db["registrations"].aggregate(
+            [
+                {"$group": {"_id": "$eventId", "count": {"$sum": 1}}},
+                {"$lookup": {"from": "events", "localField": "_id", "foreignField": "_id", "as": "event"}},
+                {"$unwind": "$event"},
+                {"$match": {"event.deleting": active_event["deleting"]}},
+                {"$group": {"_id": None, "count": {"$sum": "$count"}}},
+            ]
+        )
         return EventStats(
-            totalEvents=db["events"].count_documents({}),
-            totalRegistrations=db["registrations"].count_documents({}),
-            upcomingEvents=db["events"].count_documents({"date": {"$gte": today}}),
+            totalEvents=db["events"].count_documents(active_event),
+            totalRegistrations=next(registration_totals, {"count": 0})["count"],
+            upcomingEvents=db["events"].count_documents({**active_event, "date": {"$gte": today}}),
         )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail="Database unavailable") from exc

@@ -72,14 +72,25 @@ def test_analytics_empty(client):
 
 def test_analytics_counts(client, db):
     now = datetime.now(timezone.utc)
-    db.events.insert_many(
+    events = db.events.insert_many(
         [
             {"title": "past", "date": now - timedelta(days=10)},
             {"title": "future 1", "date": now + timedelta(days=5)},
             {"title": "future 2", "date": now + timedelta(days=30)},
         ]
     )
-    db.registrations.insert_many([{"email": "a@x.com"}, {"email": "b@x.com"}])
+    active_event_id = events.inserted_ids[1]
+    deleting_event_id = db.events.insert_one(
+        {"title": "deleting", "date": now + timedelta(days=1), "deleting": True}
+    ).inserted_id
+    db.registrations.insert_many(
+        [
+            {"email": "a@x.com", "eventId": active_event_id},
+            {"email": "b@x.com", "eventId": active_event_id},
+            {"email": "deleting@x.com", "eventId": deleting_event_id},
+            {"email": "orphan@x.com"},
+        ]
+    )
 
     res = client.get("/analytics/events")
     assert res.status_code == 200
