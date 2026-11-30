@@ -93,6 +93,110 @@ describe('EventsList', () => {
     render(<MemoryRouter><EventsList /></MemoryRouter>);
     expect(await screen.findByText('Node Meetup')).toBeInTheDocument();
   });
+
+  function createEvent(id, title, dayOffset) {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() + dayOffset);
+
+    return {
+      _id: id,
+      title,
+      date: `${date.toISOString().slice(0, 10)}T00:00:00.000Z`,
+      time: '10:00',
+      location: 'Hyderabad',
+      organizer: 'Team',
+      capacity: 25,
+    };
+  }
+
+  function sampleEvents() {
+    return [
+      createEvent('past', 'Past Workshop', -1),
+      createEvent('today', 'Today Workshop', 0),
+      createEvent('future', 'Future Workshop', 1),
+    ];
+  }
+
+  test('displays all events by default', async () => {
+    mockFetch(200, sampleEvents());
+    render(<MemoryRouter><EventsList /></MemoryRouter>);
+
+    expect(await screen.findByText('Past Workshop')).toBeInTheDocument();
+    expect(screen.getByText('Today Workshop')).toBeInTheDocument();
+    expect(screen.getByText('Future Workshop')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All Events' }))
+      .toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('filters upcoming events including today', async () => {
+    mockFetch(200, sampleEvents());
+    render(<MemoryRouter><EventsList /></MemoryRouter>);
+
+    await screen.findByText('Past Workshop');
+    await userEvent.click(screen.getByRole('button', { name: 'Upcoming Events' }));
+
+    expect(screen.queryByText('Past Workshop')).not.toBeInTheDocument();
+    expect(screen.getByText('Today Workshop')).toBeInTheDocument();
+    expect(screen.getByText('Future Workshop')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upcoming Events' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'All Events' }))
+      .toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('filters past events and excludes today', async () => {
+    mockFetch(200, sampleEvents());
+    render(<MemoryRouter><EventsList /></MemoryRouter>);
+
+    await screen.findByText('Future Workshop');
+    await userEvent.click(screen.getByRole('button', { name: 'Past Events' }));
+
+    expect(screen.getByText('Past Workshop')).toBeInTheDocument();
+    expect(screen.queryByText('Today Workshop')).not.toBeInTheDocument();
+    expect(screen.queryByText('Future Workshop')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Past Events' }))
+      .toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('shows an empty state when no upcoming events match', async () => {
+    mockFetch(200, [createEvent('past', 'Past Workshop', -1)]);
+    render(<MemoryRouter><EventsList /></MemoryRouter>);
+
+    await screen.findByText('Past Workshop');
+    await userEvent.click(screen.getByRole('button', { name: 'Upcoming Events' }));
+
+    expect(screen.getByText('No upcoming events')).toBeInTheDocument();
+    expect(screen.queryByText('Past Workshop')).not.toBeInTheDocument();
+  });
+
+  test('shows an empty state when no past events match', async () => {
+    mockFetch(200, [createEvent('future', 'Future Workshop', 1)]);
+    render(<MemoryRouter><EventsList /></MemoryRouter>);
+
+    await screen.findByText('Future Workshop');
+    await userEvent.click(screen.getByRole('button', { name: 'Past Events' }));
+
+    expect(screen.getByText('No past events')).toBeInTheDocument();
+    expect(screen.queryByText('Future Workshop')).not.toBeInTheDocument();
+  });
+
+  test('restores every event when switching back to All Events', async () => {
+    mockFetch(200, sampleEvents());
+    render(<MemoryRouter><EventsList /></MemoryRouter>);
+
+    await screen.findByText('Past Workshop');
+    await userEvent.click(screen.getByRole('button', { name: 'Upcoming Events' }));
+    expect(screen.queryByText('Past Workshop')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'All Events' }));
+
+    expect(screen.getByText('Past Workshop')).toBeInTheDocument();
+    expect(screen.getByText('Today Workshop')).toBeInTheDocument();
+    expect(screen.getByText('Future Workshop')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All Events' }))
+      .toHaveAttribute('aria-pressed', 'true');
+  });
+
 });
 
 describe('EventCard', () => {
