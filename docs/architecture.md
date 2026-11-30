@@ -17,4 +17,4 @@ React (5173) ──/api──▶ Express (5000) ──▶ MongoDB ◀── Fast
 - **FastAPI reads MongoDB directly** with PyMongo and returns three counts. It is read-only. Tests inject an in-memory `mongomock` database through a FastAPI dependency.
 - **Django + MongoDB**: Django has no first-class MongoDB support. Rather than pull in an experimental backend, Django keeps a SQLite snapshot filled by `sync_from_mongo`, and the admin is read-only. This shows Django admin without a duplicate second backend.
 - **Backend tests use Vitest** rather than Jest: Jest's sandbox breaks the MongoDB driver's client metadata handshake.
-- **No authentication**: out of scope for the MVP; anyone who can reach the API can edit data. Do not expose it publicly as-is.
+- **Organizer authentication**: organizers log in with email and password (bcrypt hash in the `organizers` collection) and get a JWT. `requireAuth` protects create, update, delete and the registrations list; browsing, registering and stats stay public. Accounts are created with `npm run create-organizer`, never through the API. The FastAPI and Django services read MongoDB directly and are not affected.

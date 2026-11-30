@@ -92,4 +92,31 @@ function validateRegistrationInput(input) {
   return { errors, value };
 }
 
-module.exports = { validateEventInput, validateRegistrationInput };
+// Only checks shape; whether the credentials are correct is decided by the auth controller.
+function validateLoginInput(input) {
+  const body = input && typeof input === 'object' ? input : {};
+  const errors = {};
+  const value = {};
+
+  if (!isString(body.email) || body.email.trim() === '') {
+    errors.email = 'email is required';
+  } else if (body.email.trim().length > 254) {
+    errors.email = 'email must be at most 254 characters';
+  } else {
+    value.email = body.email.trim().toLowerCase();
+  }
+
+  // Passwords are not trimmed: leading/trailing spaces are part of the password.
+  // The 72 limit matches what bcrypt actually uses.
+  if (!isString(body.password) || body.password === '') {
+    errors.password = 'password is required';
+  } else if (body.password.length > 72) {
+    errors.password = 'password must be at most 72 characters';
+  } else {
+    value.password = body.password;
+  }
+
+  return { errors, value };
+}
+
+module.exports = { validateEventInput, validateRegistrationInput, validateLoginInput, EMAIL_RE };

@@ -7,6 +7,7 @@ import RegistrationForm from '../components/RegistrationForm.jsx';
 import EventCard from '../components/EventCard.jsx';
 import EventsList from '../pages/EventsList.jsx';
 import EventDetails from '../pages/EventDetails.jsx';
+import { AuthContext } from '../context/AuthContext.jsx';
 
 function mockFetch(status, body) {
   globalThis.fetch = vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body });
@@ -106,11 +107,15 @@ describe('EventCard', () => {
 describe('EventDetails', () => {
   const event = { _id: 'e1', title: 'Node Meetup', description: '', date: '2099-01-15T00:00:00.000Z', time: '18:30', location: 'L', organizer: 'O', capacity: 5, registrationCount: 0 };
 
-  function renderDetails() {
+  const asOrganizer = { organizer: { _id: 'o1', name: 'Org', email: 'org@example.com' }, ready: true, login: vi.fn(), logout: vi.fn() };
+
+  function renderDetails(auth = asOrganizer) {
     render(
-      <MemoryRouter initialEntries={['/events/e1']}>
-        <Routes><Route path='/events/:id' element={<EventDetails />} /></Routes>
-      </MemoryRouter>
+      <AuthContext.Provider value={auth}>
+        <MemoryRouter initialEntries={['/events/e1']}>
+          <Routes><Route path='/events/:id' element={<EventDetails />} /></Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
     );
   }
 
