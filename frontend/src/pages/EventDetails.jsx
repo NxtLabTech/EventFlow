@@ -73,7 +73,12 @@ export default function EventDetails() {
       <section>
         <h2 className="mb-3 text-lg font-semibold">Registered participants</h2>
         {regs.loading && <Loading />}
-        {regs.error && <ErrorMessage message={regs.error.message} onRetry={regs.reload} />}
+        {regs.error?.status === 401 && (
+          <p className="text-sm text-slate-600">Sign in as an organizer to view registration details.</p>
+        )}
+        {regs.error && regs.error.status !== 401 && (
+          <ErrorMessage message={regs.error.message} onRetry={regs.reload} />
+        )}
         {regs.data && <RegistrationList registrations={regs.data} />}
       </section>
     </div>

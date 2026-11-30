@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const eventRoutes = require('./routes/eventRoutes');
 const statsRoutes = require('./routes/statsRoutes');
+const requireOrganizer = require('./middleware/requireOrganizer');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
@@ -16,6 +17,7 @@ app.use(cors({ origin: origins }));
 app.use(express.json({ limit: '100kb' }));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+app.post('/api/auth/organizer', requireOrganizer, (req, res) => res.sendStatus(204));
 app.use('/api/events', eventRoutes);
 app.use('/api/stats', statsRoutes);
 

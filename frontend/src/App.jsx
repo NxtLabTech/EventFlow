@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router-dom';
+import { useState } from 'react';
 import Navbar from './components/Navbar.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import EventsList from './pages/EventsList.jsx';
@@ -8,10 +9,12 @@ import EditEvent from './pages/EditEvent.jsx';
 import NotFound from './pages/NotFound.jsx';
 
 export default function App() {
+  const [authVersion, setAuthVersion] = useState(0);
+
   return (
     <>
-      <Navbar />
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <Navbar onAuthenticationChange={() => setAuthVersion((version) => version + 1)} />
+      <main key={authVersion} className="mx-auto max-w-5xl px-4 py-8">
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/events" element={<EventsList />} />

@@ -4,10 +4,12 @@ import { createRequire } from 'node:module';
 
 // Load the CommonJS app through require so the app and the tests share one Mongoose instance
 const require = createRequire(import.meta.url);
+process.env.ORGANIZER_API_TOKEN = 'test-organizer-token';
 const app = require('../src/app.js');
 const Event = require('../src/models/Event.js');
 const Registration = require('../src/models/Registration.js');
 const mongoose = require('mongoose');
+const organizerAuth = { Authorization: `Bearer ${process.env.ORGANIZER_API_TOKEN}` };
 
 let mongod;
 
@@ -38,11 +40,48 @@ const validEvent = (overrides = {}) => ({
   ...overrides,
 });
 
-const createEvent = async (overrides) => (await request(app).post('/api/events').send(validEvent(overrides))).body;
+const createEvent = async (overrides) =>
+  (await request(app).post('/api/events').set(organizerAuth).send(validEvent(overrides))).body;
 
 describe('events', () => {
+  test('requires organizer authentication for event changes and registration details', async () => {
+    const event = await createEvent();
+    const requests = [
+      request(app).post('/api/events').send(validEvent()),
+      request(app).put(`/api/events/${event._id}`).send(validEvent()),
+      request(app).delete(`/api/events/${event._id}`),
+      request(app).get(`/api/events/${event._id}/registrations`),
+    ];
+
+    for (const pendingRequest of requests) {
+      const res = await pendingRequest;
+      expect(res.status).toBe(401);
+      expect(res.headers['www-authenticate']).toBe('Bearer');
+    }
+
+    const invalid = await request(app)
+      .post('/api/events')
+      .set('Authorization', 'Bearer incorrect-token')
+      .send(validEvent());
+    expect(invalid.status).toBe(401);
+
+    const configuredToken = process.env.ORGANIZER_API_TOKEN;
+    delete process.env.ORGANIZER_API_TOKEN;
+    const unconfigured = await request(app).post('/api/events').set(organizerAuth).send(validEvent());
+    process.env.ORGANIZER_API_TOKEN = configuredToken;
+    expect(unconfigured.status).toBe(503);
+  });
+
+  test('validates organizer tokens without changing event data', async () => {
+    const unauthenticated = await request(app).post('/api/auth/organizer');
+    expect(unauthenticated.status).toBe(401);
+
+    const authenticated = await request(app).post('/api/auth/organizer').set(organizerAuth);
+    expect(authenticated.status).toBe(204);
+  });
+
   test('creates an event', async () => {
-    const res = await request(app).post('/api/events').send(validEvent());
+    const res = await request(app).post('/api/events').set(organizerAuth).send(validEvent());
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ title: 'Node Meetup', capacity: 2 });
     expect(res.body._id).toBeDefined();
@@ -52,13 +91,17 @@ describe('events', () => {
   test('rejects invalid event data with 400', async () => {
     const res = await request(app)
       .post('/api/events')
+      .set(organizerAuth)
       .send(validEvent({ title: '', date: '2026-02-31', capacity: 0 }));
     expect(res.status).toBe(400);
     expect(Object.keys(res.body.details)).toEqual(expect.arrayContaining(['title', 'date', 'capacity']));
   });
 
   test('rejects overly long title', async () => {
-    const res = await request(app).post('/api/events').send(validEvent({ title: 'x'.repeat(101) }));
+    const res = await request(app)
+      .post('/api/events')
+      .set(organizerAuth)
+      .send(validEvent({ title: 'x'.repeat(101) }));
     expect(res.status).toBe(400);
     expect(res.body.details.title).toBeDefined();
   });
@@ -90,6 +133,7 @@ describe('events', () => {
     const event = await createEvent();
     const res = await request(app)
       .put(`/api/events/${event._id}`)
+      .set(organizerAuth)
       .send(validEvent({ title: 'Renamed', capacity: 10 }));
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ title: 'Renamed', capacity: 10 });
@@ -99,20 +143,26 @@ describe('events', () => {
     const event = await createEvent({ capacity: 2 });
     await request(app).post(`/api/events/${event._id}/register`).send({ name: 'A', email: 'a@x.com' });
     await request(app).post(`/api/events/${event._id}/register`).send({ name: 'B', email: 'b@x.com' });
-    const res = await request(app).put(`/api/events/${event._id}`).send(validEvent({ capacity: 1 }));
+    const res = await request(app)
+      .put(`/api/events/${event._id}`)
+      .set(organizerAuth)
+      .send(validEvent({ capacity: 1 }));
     expect(res.status).toBe(400);
     expect(res.body.details.capacity).toBeDefined();
   });
 
   test('update of missing event returns 404', async () => {
-    const res = await request(app).put(`/api/events/${new mongoose.Types.ObjectId()}`).send(validEvent());
+    const res = await request(app)
+      .put(`/api/events/${new mongoose.Types.ObjectId()}`)
+      .set(organizerAuth)
+      .send(validEvent());
     expect(res.status).toBe(404);
   });
 
   test('deletes an event and its registrations', async () => {
     const event = await createEvent();
     await request(app).post(`/api/events/${event._id}/register`).send({ name: 'A', email: 'a@x.com' });
-    const res = await request(app).delete(`/api/events/${event._id}`);
+    const res = await request(app).delete(`/api/events/${event._id}`).set(organizerAuth);
     expect(res.status).toBe(200);
     expect((await request(app).get(`/api/events/${event._id}`)).status).toBe(404);
     expect(await Registration.countDocuments()).toBe(0);
@@ -128,7 +178,7 @@ describe('registrations', () => {
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ name: 'Asha', email: 'asha@example.com', eventId: event._id });
 
-    const list = await request(app).get(`/api/events/${event._id}/registrations`);
+    const list = await request(app).get(`/api/events/${event._id}/registrations`).set(organizerAuth);
     expect(list.status).toBe(200);
     expect(list.body).toHaveLength(1);
   });
@@ -161,7 +211,11 @@ describe('registrations', () => {
     const post = await request(app).post(`/api/events/${id}/register`).send({ name: 'A', email: 'a@x.com' });
     expect(post.status).toBe(404);
     const get = await request(app).get(`/api/events/${id}/registrations`);
-    expect(get.status).toBe(404);
+    expect(get.status).toBe(401);
+    const authenticatedGet = await request(app)
+      .get(`/api/events/${id}/registrations`)
+      .set(organizerAuth);
+    expect(authenticatedGet.status).toBe(404);
   });
 });
 
@@ -175,7 +229,11 @@ describe('stats & misc', () => {
   });
 
   test('invalid JSON returns 400 and unknown route 404', async () => {
-    const bad = await request(app).post('/api/events').set('Content-Type', 'application/json').send('{bad');
+    const bad = await request(app)
+      .post('/api/events')
+      .set(organizerAuth)
+      .set('Content-Type', 'application/json')
+      .send('{bad');
     expect(bad.status).toBe(400);
     expect((await request(app).get('/api/nope')).status).toBe(404);
   });

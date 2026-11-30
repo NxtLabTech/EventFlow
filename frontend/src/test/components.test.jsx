@@ -5,14 +5,56 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import EventForm from '../components/EventForm.jsx';
 import RegistrationForm from '../components/RegistrationForm.jsx';
 import EventCard from '../components/EventCard.jsx';
+import Navbar from '../components/Navbar.jsx';
 import EventsList from '../pages/EventsList.jsx';
 import EventDetails from '../pages/EventDetails.jsx';
+import { api } from '../api/client.js';
 
 function mockFetch(status, body) {
   globalThis.fetch = vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body });
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  sessionStorage.clear();
+});
+
+describe('Organizer authentication', () => {
+  test('validates and stores a token, sends it for organizer requests, and signs out', async () => {
+    mockFetch(204, null);
+    const onAuthenticationChange = vi.fn();
+    render(
+      <MemoryRouter>
+        <Navbar onAuthenticationChange={onAuthenticationChange} />
+      </MemoryRouter>
+    );
+
+    await userEvent.type(screen.getByLabelText('Organizer token'), 'secret-token');
+    await userEvent.click(screen.getByRole('button', { name: 'Organizer sign in' }));
+
+    await waitFor(() => expect(sessionStorage.getItem('eventflow-organizer-token')).toBe('secret-token'));
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/auth/organizer',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer secret-token' }),
+      })
+    );
+    expect(onAuthenticationChange).toHaveBeenCalledTimes(1);
+
+    await api.listRegistrations('event-1');
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/api/events/event-1/registrations',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer secret-token' }),
+      })
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Organizer sign out' }));
+    expect(sessionStorage.getItem('eventflow-organizer-token')).toBeNull();
+    expect(onAuthenticationChange).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('EventForm', () => {
   test('shows validation errors and does not submit an empty form', async () => {
