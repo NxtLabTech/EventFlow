@@ -16,7 +16,7 @@ EventFlow is a small, intentionally simple MVP: an organizer can create and mana
 - FastAPI analytics service (`/analytics/events`)
 - Django admin to inspect the data (read-only snapshot, see [Admin](#admin))
 
-Authentication is intentionally **out of scope** for this MVP.
+Organizer changes and registration details require a server-configured bearer token. Event browsing and participant registration remain public.
 
 ## Tech Stack
 
@@ -70,10 +70,13 @@ Run each service in its own terminal, starting from the repository root. Start M
 cd backend
 npm install
 cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+# Generate a secret token and replace ORGANIZER_API_TOKEN in .env with its output
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 npm run dev                 # or: npm start
 ```
 
 Check it: <http://localhost:5000/api/health> returns `{"status":"ok"}`.
+Keep the organizer token private; the web app's organizer sign-in keeps it in the current browser session. Use HTTPS in production.
 
 ### 2. Frontend (React, port 5173)
 
@@ -123,6 +126,7 @@ Every service ships a `.env.example`; copy it to `.env` (which is git-ignored). 
 | `backend/.env` | `PORT` | Express port (default `5000`) |
 | | `MONGODB_URI` | MongoDB connection string, e.g. `mongodb://127.0.0.1:27017/eventflow` |
 | | `CORS_ORIGIN` | Allowed frontend origin(s), comma separated (default `http://localhost:5173`) |
+| | `ORGANIZER_API_TOKEN` | Private bearer token required for organizer-only API actions; generate a unique random token |
 | | `NODE_ENV` | Set to `production` to hide error messages from 500 responses |
 | `frontend/.env` | `VITE_API_URL` | Optional API base URL (default `/api`) |
 | `analytics-service/.env` | `MONGODB_URI` | Same database as the backend |
@@ -138,14 +142,23 @@ Base URL: `http://localhost:5000/api`. All bodies are JSON.
 | Method | Path | Description | Success |
 | --- | --- | --- | --- |
 | GET | `/health` | Health check | 200 |
-| POST | `/events` | Create an event | 201 |
+| POST | `/auth/organizer` | Validate the organizer bearer token | 204 |
+| POST | `/events` | Create an event (organizer token required) | 201 |
 | GET | `/events` | List events (soonest first) | 200 |
 | GET | `/events/:id` | Event details, including `registrationCount` | 200 |
-| PUT | `/events/:id` | Replace event fields | 200 |
-| DELETE | `/events/:id` | Delete an event and its registrations | 200 |
+| PUT | `/events/:id` | Replace event fields (organizer token required) | 200 |
+| DELETE | `/events/:id` | Delete an event and its registrations (organizer token required) | 200 |
 | POST | `/events/:eventId/register` | Register a participant | 201 |
-| GET | `/events/:eventId/registrations` | List an event's registrations | 200 |
+| GET | `/events/:eventId/registrations` | List an event's registrations (organizer token required) | 200 |
 | GET | `/stats` | `{ totalEvents, totalRegistrations, upcomingEvents }` | 200 |
+
+Send the token in the `Authorization` header for organizer-only requests:
+
+```http
+Authorization: Bearer <ORGANIZER_API_TOKEN>
+```
+
+Missing or invalid tokens receive `401 Unauthorized`. If `ORGANIZER_API_TOKEN` is not configured, protected requests fail with `503 Service Unavailable`.
 
 **Event body**
 
@@ -170,8 +183,10 @@ Rules: `title` (max 100), `date` (valid `YYYY-MM-DD`), `time` (`HH:MM`, 24h), `l
 | Code | When |
 | --- | --- |
 | 400 | Validation error (`{ "error": "Validation failed", "details": { "field": "message" } }`) or invalid JSON |
+| 401 | Organizer-only request has a missing or invalid bearer token |
 | 404 | Event or route not found (a malformed id is also a 404) |
 | 409 | Duplicate registration, or the event is full |
+| 503 | Organizer authentication is not configured |
 | 500 | Unexpected error (`{ "error": "Internal server error" }`; no stack traces) |
 
 "Upcoming" means the event date is today (UTC) or later.
@@ -200,10 +215,10 @@ Django's own SQLite database (`admin/db.sqlite3`) also stores the admin login us
 ## Testing
 
 ```bash
-# Backend (17 tests) - spins up an in-memory MongoDB
+# Backend (19 tests) - spins up an in-memory MongoDB
 cd backend && npm test
 
-# Frontend (11 tests)
+# Frontend (12 tests)
 cd frontend && npm test
 
 # FastAPI (5 tests) - with the venv active
@@ -217,7 +232,7 @@ cd admin && python manage.py test
 
 Ideas that are **not** implemented yet:
 
-- Authentication and organizer accounts
+- Individual organizer accounts and roles (authentication currently uses one shared API token)
 - Cancel a registration; participant self-service
 - Search, filtering and pagination on the events list
 - Race-safe capacity enforcement (currently check-then-insert)
