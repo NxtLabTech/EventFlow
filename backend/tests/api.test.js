@@ -63,6 +63,28 @@ describe('events', () => {
     expect(res.body.details.title).toBeDefined();
   });
 
+  test('stores trimmed event description and defaults missing description to empty string', async () => {
+    const withDesc = await request(app)
+      .post('/api/events')
+      .send(validEvent({ description: '  Hands-on API workshop  ' }));
+    expect(withDesc.status).toBe(201);
+    expect(withDesc.body.description).toBe('Hands-on API workshop');
+
+    const withoutDesc = await request(app).post('/api/events').send(validEvent({ description: undefined }));
+    expect(withoutDesc.status).toBe(201);
+    expect(withoutDesc.body.description).toBe('');
+  });
+
+  test('rejects overly long or non-string description with 400', async () => {
+    const tooLong = await request(app).post('/api/events').send(validEvent({ description: 'd'.repeat(2001) }));
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body.details.description).toBeDefined();
+
+    const nonString = await request(app).post('/api/events').send(validEvent({ description: 12345 }));
+    expect(nonString.status).toBe(400);
+    expect(nonString.body.details.description).toBeDefined();
+  });
+
   test('lists events sorted by date', async () => {
     await createEvent({ title: 'Later', date: '2099-05-01' });
     await createEvent({ title: 'Sooner', date: '2099-02-01' });

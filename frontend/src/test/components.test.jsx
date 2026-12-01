@@ -29,6 +29,7 @@ describe('EventForm', () => {
     const onSubmit = vi.fn().mockResolvedValue();
     render(<EventForm onSubmit={onSubmit} />);
     await userEvent.type(screen.getByLabelText('Title'), '  Demo Day ');
+    await userEvent.type(screen.getByLabelText('Description'), '  Lightning talks  ');
     await userEvent.type(screen.getByLabelText('Date'), '2099-01-15');
     await userEvent.type(screen.getByLabelText('Time'), '10:00');
     await userEvent.type(screen.getByLabelText('Location'), 'Online');
@@ -36,8 +37,38 @@ describe('EventForm', () => {
     await userEvent.type(screen.getByLabelText('Capacity'), '25');
     await userEvent.click(screen.getByRole('button', { name: /save event/i }));
     expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Demo Day', date: '2099-01-15', capacity: 25 })
+      expect.objectContaining({
+        title: 'Demo Day',
+        description: 'Lightning talks',
+        date: '2099-01-15',
+        capacity: 25,
+      })
     );
+  });
+
+  test('pre-fills and updates description in edit mode', async () => {
+    const onSubmit = vi.fn().mockResolvedValue();
+    render(
+      <EventForm
+        initialValues={{
+          title: 'Demo Day',
+          description: 'Initial summary',
+          date: '2099-01-15T00:00:00.000Z',
+          time: '10:00',
+          location: 'Online',
+          organizer: 'Team',
+          capacity: 25,
+        }}
+        onSubmit={onSubmit}
+        submitLabel="Save changes"
+      />
+    );
+    const descInput = screen.getByLabelText('Description');
+    expect(descInput).toHaveValue('Initial summary');
+    await userEvent.clear(descInput);
+    await userEvent.type(descInput, 'Updated summary');
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ description: 'Updated summary' }));
   });
 });
 
@@ -136,5 +167,21 @@ describe('EventDetails', () => {
     expect(await screen.findByText('Registration successful!')).toBeInTheDocument();
     expect(await screen.findByText('asha@example.com')).toBeInTheDocument();
     expect(screen.getByText('Registration successful!')).toBeInTheDocument();
+  });
+
+  test('renders description when provided and fallback when empty', async () => {
+    globalThis.fetch = vi.fn(async (url) => {
+      if (url.endsWith('/registrations')) return { ok: true, status: 200, json: async () => [] };
+      return { ok: true, status: 200, json: async () => ({ ...event, description: 'Full agenda here' }) };
+    });
+    renderDetails();
+    expect(await screen.findByText('Full agenda here')).toBeInTheDocument();
+
+    globalThis.fetch = vi.fn(async (url) => {
+      if (url.endsWith('/registrations')) return { ok: true, status: 200, json: async () => [] };
+      return { ok: true, status: 200, json: async () => ({ ...event, description: '   ' }) };
+    });
+    renderDetails();
+    expect(await screen.findByText('No description provided.')).toBeInTheDocument();
   });
 });
