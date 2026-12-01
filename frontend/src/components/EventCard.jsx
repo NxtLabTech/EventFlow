@@ -12,8 +12,9 @@ export default function EventCard({ event }) {
         {formatDate(event.date)} at {event.time}
       </p>
       <p className="text-sm text-slate-600">{event.location}</p>
-      <p className="mt-3 text-xs text-slate-500">
-        Organized by {event.organizer} · Capacity {event.capacity}
+      <p className="mt-3 text-xs text-slate-500">Organized by {event.organizer}</p>
+      <p className="mt-1 text-xs font-medium text-slate-600">
+        Registrations: {event.registrationCount ?? 0} / {event.capacity}
       </p>
     </Link>
   );

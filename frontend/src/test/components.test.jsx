@@ -100,6 +100,22 @@ describe('EventCard', () => {
     const event = { _id: 'xyz', title: 'T', date: '2099-01-15T00:00:00.000Z', time: '09:00', location: 'L', organizer: 'O', capacity: 5 };
     render(<MemoryRouter><EventCard event={event} /></MemoryRouter>);
     expect(screen.getByRole('link')).toHaveAttribute('href', '/events/xyz');
+    expect(screen.getByText('Registrations: 0 / 5')).toBeInTheDocument();
+  });
+
+  test('displays current registration count and capacity', () => {
+    const event = {
+      _id: 'xyz',
+      title: 'T',
+      date: '2099-01-15T00:00:00.000Z',
+      time: '09:00',
+      location: 'L',
+      organizer: 'O',
+      capacity: 100,
+      registrationCount: 25,
+    };
+    render(<MemoryRouter><EventCard event={event} /></MemoryRouter>);
+    expect(screen.getByText('Registrations: 25 / 100')).toBeInTheDocument();
   });
 });
 
@@ -130,10 +146,12 @@ describe('EventDetails', () => {
       return ok({ ...event, registrationCount: registered ? 1 : 0 });
     });
     renderDetails();
-    await userEvent.type(await screen.findByLabelText('Name'), 'Asha');
+    expect(await screen.findByText('0 / 5')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Name'), 'Asha');
     await userEvent.type(screen.getByLabelText('Email'), 'asha@example.com');
     await userEvent.click(screen.getByRole('button', { name: 'Register' }));
     expect(await screen.findByText('Registration successful!')).toBeInTheDocument();
+    expect(await screen.findByText('1 / 5')).toBeInTheDocument();
     expect(await screen.findByText('asha@example.com')).toBeInTheDocument();
     expect(screen.getByText('Registration successful!')).toBeInTheDocument();
   });
