@@ -1,9 +1,13 @@
+import os
+import runpy
 from datetime import datetime, timezone
+from pathlib import Path
+from unittest import mock
 
 import mongomock
 from bson import ObjectId
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from .models import Event, Registration
 from .sync import sync_from_mongo
@@ -65,3 +69,25 @@ class AdminTests(TestCase):
     def test_admin_is_read_only(self):
         self.assertEqual(self.client.get("/eventdata/event/add/").status_code, 403)
         self.assertEqual(self.client.get(f"/eventdata/event/{Event.objects.get().pk}/delete/").status_code, 403)
+
+
+class SettingsTests(SimpleTestCase):
+    SETTINGS_PATH = str(Path(__file__).resolve().parent.parent / "eventflow_admin" / "settings.py")
+
+    def _load_settings(self, env):
+        with mock.patch("dotenv.load_dotenv"), mock.patch.dict(os.environ, env, clear=True):
+            return runpy.run_path(self.SETTINGS_PATH)
+
+    def test_debug_defaults_to_false(self):
+        ns = self._load_settings({"DJANGO_SECRET_KEY": "prod-secret-key"})
+        self.assertFalse(ns["DEBUG"])
+        self.assertEqual(ns["SECRET_KEY"], "prod-secret-key")
+
+    def test_missing_secret_key_raises_when_debug_defaults_to_false(self):
+        with self.assertRaises(RuntimeError):
+            self._load_settings({})
+
+    def test_debug_true_enables_debug_and_dev_fallback_key(self):
+        ns = self._load_settings({"DJANGO_DEBUG": "true"})
+        self.assertTrue(ns["DEBUG"])
+        self.assertTrue(ns["SECRET_KEY"])

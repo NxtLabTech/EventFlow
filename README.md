@@ -127,8 +127,8 @@ Every service ships a `.env.example`; copy it to `.env` (which is git-ignored). 
 | `frontend/.env` | `VITE_API_URL` | Optional API base URL (default `/api`) |
 | `analytics-service/.env` | `MONGODB_URI` | Same database as the backend |
 | `admin/.env` | `MONGODB_URI` | Same database as the backend (used by `sync_from_mongo`) |
-| | `DJANGO_SECRET_KEY` | Required when `DJANGO_DEBUG=false` |
-| | `DJANGO_DEBUG` | `true` for local development |
+| | `DJANGO_SECRET_KEY` | Required when `DJANGO_DEBUG=false` (the default) |
+| | `DJANGO_DEBUG` | Defaults to `false`; set to `true` for local development (enabled in `.env.example`) |
 | | `DJANGO_ALLOWED_HOSTS` | Comma separated hosts |
 
 ## API Endpoints
