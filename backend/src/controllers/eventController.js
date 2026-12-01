@@ -20,8 +20,14 @@ async function createEvent(req, res) {
   res.status(201).json(event);
 }
 
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 async function listEvents(req, res) {
-  const events = await Event.find().sort({ date: 1, time: 1 });
+  const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+  const filter = search ? { title: { $regex: escapeRegex(search), $options: 'i' } } : {};
+  const events = await Event.find(filter).sort({ date: 1, time: 1 });
   res.json(events);
 }
 

@@ -93,6 +93,36 @@ describe('EventsList', () => {
     render(<MemoryRouter><EventsList /></MemoryRouter>);
     expect(await screen.findByText('Node Meetup')).toBeInTheDocument();
   });
+
+  test('searches events by name and shows an empty state when none match', async () => {
+    const allEvents = [
+      { _id: '1', title: 'Node Meetup', date: '2099-01-15T00:00:00.000Z', time: '18:30', location: 'Hyderabad', organizer: 'Org', capacity: 10 },
+      { _id: '2', title: 'React Workshop', date: '2099-02-15T00:00:00.000Z', time: '10:00', location: 'Online', organizer: 'Org', capacity: 20 },
+    ];
+    globalThis.fetch = vi.fn(async (url) => {
+      const search = new URL(url, 'http://localhost').searchParams.get('search') || '';
+      const filtered = search
+        ? allEvents.filter((e) => e.title.toLowerCase().includes(search.toLowerCase()))
+        : allEvents;
+      return { ok: true, status: 200, json: async () => filtered };
+    });
+
+    render(<MemoryRouter><EventsList /></MemoryRouter>);
+    expect(await screen.findByText('React Workshop')).toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText('Search events...');
+    await userEvent.type(searchInput, 'Node');
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/events?search=Node', expect.any(Object)));
+    expect(await screen.findByText('Node Meetup')).toBeInTheDocument();
+    expect(screen.queryByText('React Workshop')).not.toBeInTheDocument();
+
+    await userEvent.clear(searchInput);
+    await userEvent.type(searchInput, 'Missing');
+    expect(await screen.findByText('No events match "Missing"')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(await screen.findByText('React Workshop')).toBeInTheDocument();
+  });
 });
 
 describe('EventCard', () => {

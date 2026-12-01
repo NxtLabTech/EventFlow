@@ -71,6 +71,24 @@ describe('events', () => {
     expect(res.body.map((e) => e.title)).toEqual(['Sooner', 'Later']);
   });
 
+  test('filters events by search query (case-insensitive and regex-safe)', async () => {
+    await createEvent({ title: 'Node.js Meetup' });
+    await createEvent({ title: 'React Workshop' });
+    await createEvent({ title: 'C++ Summit' });
+
+    const byName = await request(app).get('/api/events?search=node');
+    expect(byName.status).toBe(200);
+    expect(byName.body.map((e) => e.title)).toEqual(['Node.js Meetup']);
+
+    const regexChars = await request(app).get('/api/events?search=C%2B%2B');
+    expect(regexChars.status).toBe(200);
+    expect(regexChars.body.map((e) => e.title)).toEqual(['C++ Summit']);
+
+    const empty = await request(app).get('/api/events?search=nonexistent');
+    expect(empty.status).toBe(200);
+    expect(empty.body).toEqual([]);
+  });
+
   test('gets an event by id with registration count', async () => {
     const event = await createEvent();
     const res = await request(app).get(`/api/events/${event._id}`);
