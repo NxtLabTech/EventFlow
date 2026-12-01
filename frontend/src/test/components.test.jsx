@@ -76,8 +76,10 @@ describe('RegistrationForm', () => {
 describe('EventsList', () => {
   test('shows the empty state when there are no events', async () => {
     mockFetch(200, []);
-    render(<MemoryRouter><EventsList /></MemoryRouter>);
+    const { container } = render(<MemoryRouter><EventsList /></MemoryRouter>);
     expect(await screen.findByText('No events yet')).toBeInTheDocument();
+    expect(screen.getByText('No events available.')).toBeInTheDocument();
+    expect(container.querySelector('.grid')).not.toBeInTheDocument();
   });
 
   test('shows an error state when the API fails', async () => {
@@ -92,6 +94,7 @@ describe('EventsList', () => {
     ]);
     render(<MemoryRouter><EventsList /></MemoryRouter>);
     expect(await screen.findByText('Node Meetup')).toBeInTheDocument();
+    expect(screen.queryByText('No events available.')).not.toBeInTheDocument();
   });
 });
 

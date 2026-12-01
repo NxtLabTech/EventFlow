@@ -19,14 +19,15 @@ export default function EventsList() {
       </div>
       {loading && <Loading />}
       {error && <ErrorMessage message={error.message} onRetry={reload} />}
-      {events && events.length === 0 && (
+      {Array.isArray(events) && events.length === 0 && (
         <EmptyState title="No events yet">
+          <p className="mb-2">No events available.</p>
           <Link to="/events/new" className="text-indigo-600 underline">
             Create your first event
           </Link>
         </EmptyState>
       )}
-      {events && events.length > 0 && (
+      {Array.isArray(events) && events.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {events.map((e) => (
             <EventCard key={e._id} event={e} />
