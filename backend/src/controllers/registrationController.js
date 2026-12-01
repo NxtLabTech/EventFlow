@@ -1,3 +1,4 @@
+const Event = require('../models/Event');
 const Registration = require('../models/Registration');
 const HttpError = require('../utils/HttpError');
 const { validateRegistrationInput } = require('../services/validation');
@@ -12,12 +13,31 @@ async function registerParticipant(req, res) {
   const existing = await Registration.exists({ eventId: event._id, email: value.email });
   if (existing) throw new HttpError(409, 'This email is already registered for this event');
 
-  const count = await Registration.countDocuments({ eventId: event._id });
-  if (count >= event.capacity) throw new HttpError(409, 'Event is full');
+  // Atomically claim a seat on the Event document so concurrent requests cannot exceed capacity.
+  const reserved = await Event.findOneAndUpdate(
+    {
+      _id: event._id,
+      $expr: { $lt: [{ $ifNull: ['$registrationCount', 0] }, '$capacity'] },
+    },
+    { $inc: { registrationCount: 1 } },
+    { returnDocument: 'after' }
+  );
+  if (!reserved) throw new HttpError(409, 'Event is full');
 
-  // The unique index turns a concurrent duplicate into a 409 via the error handler.
-  const registration = await Registration.create({ ...value, eventId: event._id });
-  res.status(201).json(registration);
+  // Release the reserved seat if inserting the registration fails (e.g. concurrent duplicate email).
+  try {
+    const registration = await Registration.create({ ...value, eventId: event._id });
+    res.status(201).json(registration);
+  } catch (err) {
+    await Event.updateOne(
+      { _id: event._id, registrationCount: { $gt: 0 } },
+      { $inc: { registrationCount: -1 } }
+    );
+    if (err.code === 11000) {
+      throw new HttpError(409, 'This email is already registered for this event');
+    }
+    throw err;
+  }
 }
 
 async function listRegistrations(req, res) {
