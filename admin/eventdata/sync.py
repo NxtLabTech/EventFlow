@@ -24,7 +24,7 @@ def sync_from_mongo(db):
             events[doc["_id"]] = Event.objects.create(
                 mongo_id=str(doc["_id"]),
                 title=doc["title"],
-                description=doc.get("description", ""),
+                description=doc.get("description") or "",
                 date=doc["date"].date(),
                 time=doc["time"],
                 location=doc["location"],

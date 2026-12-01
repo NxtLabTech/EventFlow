@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -7,6 +7,7 @@ import RegistrationForm from '../components/RegistrationForm.jsx';
 import EventCard from '../components/EventCard.jsx';
 import EventsList from '../pages/EventsList.jsx';
 import EventDetails from '../pages/EventDetails.jsx';
+import EditEvent from '../pages/EditEvent.jsx';
 
 function mockFetch(status, body) {
   globalThis.fetch = vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body });
@@ -25,10 +26,11 @@ describe('EventForm', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  test('submits cleaned values when valid', async () => {
+  test('submits cleaned values including description when valid', async () => {
     const onSubmit = vi.fn().mockResolvedValue();
     render(<EventForm onSubmit={onSubmit} />);
     await userEvent.type(screen.getByLabelText('Title'), '  Demo Day ');
+    await userEvent.type(screen.getByLabelText('Description'), '  Lightning talks and demos  ');
     await userEvent.type(screen.getByLabelText('Date'), '2099-01-15');
     await userEvent.type(screen.getByLabelText('Time'), '10:00');
     await userEvent.type(screen.getByLabelText('Location'), 'Online');
@@ -36,8 +38,56 @@ describe('EventForm', () => {
     await userEvent.type(screen.getByLabelText('Capacity'), '25');
     await userEvent.click(screen.getByRole('button', { name: /save event/i }));
     expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Demo Day', date: '2099-01-15', capacity: 25 })
+      expect.objectContaining({
+        title: 'Demo Day',
+        description: 'Lightning talks and demos',
+        date: '2099-01-15',
+        capacity: 25,
+      })
     );
+  });
+
+  test('pre-populates description on edit and handles null description safely', async () => {
+    const onSubmit = vi.fn().mockResolvedValue();
+    render(
+      <EventForm
+        initialValues={{
+          title: 'Demo Day',
+          description: null,
+          date: '2099-01-15T00:00:00.000Z',
+          time: '10:00',
+          location: 'Online',
+          organizer: 'Team',
+          capacity: 25,
+        }}
+        onSubmit={onSubmit}
+      />
+    );
+    expect(screen.getByLabelText('Description')).toHaveValue('');
+    await userEvent.click(screen.getByRole('button', { name: /save event/i }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ description: '' }));
+  });
+
+  test('rejects descriptions longer than 2000 characters', async () => {
+    const onSubmit = vi.fn();
+    render(
+      <EventForm
+        initialValues={{
+          title: 'Demo Day',
+          description: '',
+          date: '2099-01-15T00:00:00.000Z',
+          time: '10:00',
+          location: 'Online',
+          organizer: 'Team',
+          capacity: 25,
+        }}
+        onSubmit={onSubmit}
+      />
+    );
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'a'.repeat(2001) } });
+    await userEvent.click(screen.getByRole('button', { name: /save event/i }));
+    expect(screen.getByText('Description must be at most 2000 characters')).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
 
@@ -120,6 +170,24 @@ describe('EventDetails', () => {
     expect(await screen.findByText('Event not found')).toBeInTheDocument();
   });
 
+  test('displays the event description when provided', async () => {
+    globalThis.fetch = vi.fn(async (url) => {
+      if (url.endsWith('/registrations')) return { ok: true, status: 200, json: async () => [] };
+      return { ok: true, status: 200, json: async () => ({ ...event, description: 'Talks and networking' }) };
+    });
+    renderDetails();
+    expect(await screen.findByText('Talks and networking')).toBeInTheDocument();
+  });
+
+  test('displays fallback text when description is empty or whitespace', async () => {
+    globalThis.fetch = vi.fn(async (url) => {
+      if (url.endsWith('/registrations')) return { ok: true, status: 200, json: async () => [] };
+      return { ok: true, status: 200, json: async () => ({ ...event, description: '   ' }) };
+    });
+    renderDetails();
+    expect(await screen.findByText('No description provided.')).toBeInTheDocument();
+  });
+
   test('keeps the success message after registering (page refreshes in the background)', async () => {
     let registered = false;
     globalThis.fetch = vi.fn(async (url, opts) => {
@@ -136,5 +204,48 @@ describe('EventDetails', () => {
     expect(await screen.findByText('Registration successful!')).toBeInTheDocument();
     expect(await screen.findByText('asha@example.com')).toBeInTheDocument();
     expect(screen.getByText('Registration successful!')).toBeInTheDocument();
+  });
+});
+
+describe('EditEvent', () => {
+  test('loads existing description and submits updated description', async () => {
+    const existing = {
+      _id: 'e1',
+      title: 'Node Meetup',
+      description: 'Initial description',
+      date: '2099-01-15T00:00:00.000Z',
+      time: '18:30',
+      location: 'Hyderabad',
+      organizer: 'NxtLabTech',
+      capacity: 10,
+      registrationCount: 0,
+    };
+    globalThis.fetch = vi.fn(async (url, opts) => {
+      if (opts?.method === 'PUT') {
+        return { ok: true, status: 200, json: async () => ({ ...existing, ...JSON.parse(opts.body) }) };
+      }
+      return { ok: true, status: 200, json: async () => existing };
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/events/e1/edit']}>
+        <Routes>
+          <Route path='/events/:id/edit' element={<EditEvent />} />
+          <Route path='/events/:id' element={<div>Details Page</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const descInput = await screen.findByLabelText('Description');
+    expect(descInput).toHaveValue('Initial description');
+    await userEvent.clear(descInput);
+    await userEvent.type(descInput, 'Updated description');
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Details Page')).toBeInTheDocument();
+    });
+    const putCall = fetch.mock.calls.find(([, opts]) => opts?.method === 'PUT');
+    expect(JSON.parse(putCall[1].body)).toMatchObject({ description: 'Updated description' });
   });
 });
