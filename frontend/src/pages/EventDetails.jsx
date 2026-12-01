@@ -40,27 +40,33 @@ export default function EventDetails() {
   }
 
   return (
-    <div className="space-y-8">
-      <section className="rounded-lg bg-white p-6 shadow-sm ring-1 ring-slate-200">
+    <div className="space-y-6 sm:space-y-8">
+      <section className="rounded-lg bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-2xl font-bold">{e.title}</h1>
-          <div className="flex gap-2">
-            <Link to={`/events/${id}/edit`} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">
+          <h1 className="min-w-0 break-words text-xl font-bold sm:text-2xl">{e.title}</h1>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <Link
+              to={`/events/${id}/edit`}
+              className="inline-flex flex-1 items-center justify-center rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50 sm:flex-none sm:py-1.5"
+            >
               Edit
             </Link>
-            <button onClick={handleDelete} className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50">
+            <button
+              onClick={handleDelete}
+              className="inline-flex flex-1 items-center justify-center rounded-md border border-red-300 px-3 py-2 text-sm text-red-600 hover:bg-red-50 sm:flex-none sm:py-1.5"
+            >
               Delete
             </button>
           </div>
         </div>
         {deleteError && <div className="mt-3"><ErrorMessage message={deleteError} /></div>}
-        <p className="mt-3 text-slate-600">{e.description || 'No description provided.'}</p>
-        <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
-          <div><dt className="inline font-medium">Date: </dt><dd className="inline">{formatDate(e.date)}</dd></div>
-          <div><dt className="inline font-medium">Time: </dt><dd className="inline">{e.time}</dd></div>
-          <div><dt className="inline font-medium">Location: </dt><dd className="inline">{e.location}</dd></div>
-          <div><dt className="inline font-medium">Organizer: </dt><dd className="inline">{e.organizer}</dd></div>
-          <div>
+        <p className="mt-3 break-words text-slate-600">{e.description || 'No description provided.'}</p>
+        <dl className="mt-4 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+          <div className="min-w-0 break-words"><dt className="inline font-medium">Date: </dt><dd className="inline">{formatDate(e.date)}</dd></div>
+          <div className="min-w-0 break-words"><dt className="inline font-medium">Time: </dt><dd className="inline">{e.time}</dd></div>
+          <div className="min-w-0 break-words"><dt className="inline font-medium">Location: </dt><dd className="inline">{e.location}</dd></div>
+          <div className="min-w-0 break-words"><dt className="inline font-medium">Organizer: </dt><dd className="inline">{e.organizer}</dd></div>
+          <div className="min-w-0 break-words">
             <dt className="inline font-medium">Registrations: </dt>
             <dd className="inline">{e.registrationCount} / {e.capacity}{isFull && ' (full)'}</dd>
           </div>

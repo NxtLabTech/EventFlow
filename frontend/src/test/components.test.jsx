@@ -5,6 +5,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import EventForm from '../components/EventForm.jsx';
 import RegistrationForm from '../components/RegistrationForm.jsx';
 import EventCard from '../components/EventCard.jsx';
+import Navbar from '../components/Navbar.jsx';
+import RegistrationList from '../components/RegistrationList.jsx';
 import EventsList from '../pages/EventsList.jsx';
 import EventDetails from '../pages/EventDetails.jsx';
 
@@ -136,5 +138,44 @@ describe('EventDetails', () => {
     expect(await screen.findByText('Registration successful!')).toBeInTheDocument();
     expect(await screen.findByText('asha@example.com')).toBeInTheDocument();
     expect(screen.getByText('Registration successful!')).toBeInTheDocument();
+  });
+});
+
+describe('Mobile layout responsiveness', () => {
+  test('Navbar wraps navigation links cleanly for smaller screens', () => {
+    render(<MemoryRouter><Navbar /></MemoryRouter>);
+    const nav = screen.getByRole('navigation', { name: 'Primary' });
+    expect(nav.className).toContain('flex-wrap');
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Events' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New Event' })).toBeInTheDocument();
+  });
+
+  test('EventCard prevents long text overflow on small screens', () => {
+    const event = {
+      _id: 'xyz',
+      title: 'VeryLongEventTitleWithoutSpacesForMobileCheck',
+      date: '2099-01-15T00:00:00.000Z',
+      time: '09:00',
+      location: 'VeryLongLocationNameWithoutSpaces',
+      organizer: 'Organizer',
+      capacity: 5,
+    };
+    render(<MemoryRouter><EventCard event={event} /></MemoryRouter>);
+    const card = screen.getByRole('link');
+    expect(card.className).toContain('min-w-0');
+    expect(screen.getByText(event.title).className).toContain('break-words');
+  });
+
+  test('RegistrationList stacks rows on mobile and shows table on larger screens', () => {
+    render(
+      <RegistrationList
+        registrations={[{ _id: 'r1', name: 'Asha', email: 'asha@example.com', registeredAt: '2026-01-01T00:00:00Z' }]}
+      />
+    );
+    const row = screen.getByText('Asha').closest('tr');
+    expect(row.className).toContain('block');
+    expect(row.className).toContain('sm:table-row');
+    expect(screen.getByText('asha@example.com').className).toContain('break-all');
   });
 });

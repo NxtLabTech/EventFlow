@@ -9,9 +9,9 @@ import NotFound from './pages/NotFound.jsx';
 
 export default function App() {
   return (
-    <>
+    <div className="min-h-screen overflow-x-hidden">
       <Navbar />
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <main className="mx-auto max-w-5xl min-w-0 px-4 py-6 sm:py-8">
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/events" element={<EventsList />} />
@@ -21,6 +21,6 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-    </>
+    </div>
   );
 }
