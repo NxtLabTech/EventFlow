@@ -1,12 +1,15 @@
 from datetime import datetime, timezone
+from unittest import mock
 
 import mongomock
 from bson import ObjectId
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase, override_settings
 
 from .models import Event, Registration
-from .sync import sync_from_mongo
+from .sync import SyncError, sync_from_mongo
 
 
 def make_db():
@@ -50,6 +53,61 @@ class SyncTests(TestCase):
         sync_from_mongo(db)
         self.assertEqual(Event.objects.count(), 1)
         self.assertEqual(Registration.objects.count(), 1)
+
+    def test_missing_required_event_field_raises_sync_error_and_rolls_back(self):
+        sync_from_mongo(make_db())
+        bad_id = ObjectId()
+        db = mongomock.MongoClient().eventflow
+        db.events.insert_one(
+            {
+                "_id": bad_id,
+                "title": "Broken Event",
+                "time": "10:00",
+                "location": "Online",
+                "organizer": "Org",
+                "capacity": 5,
+            }
+        )
+
+        with self.assertRaises(SyncError) as ctx:
+            sync_from_mongo(db)
+
+        self.assertIn(str(bad_id), str(ctx.exception))
+        self.assertIn("date", str(ctx.exception))
+        self.assertEqual(Event.objects.count(), 1)
+        self.assertEqual(Registration.objects.count(), 1)
+
+    def test_missing_required_registration_field_raises_sync_error_and_rolls_back(self):
+        sync_from_mongo(make_db())
+        db = make_db()
+        bad_reg_id = ObjectId()
+        event_id = db.events.find_one()["_id"]
+        db.registrations.insert_one({"_id": bad_reg_id, "name": "NoEmail", "eventId": event_id})
+
+        with self.assertRaises(SyncError) as ctx:
+            sync_from_mongo(db)
+
+        self.assertIn(str(bad_reg_id), str(ctx.exception))
+        self.assertIn("email", str(ctx.exception))
+        self.assertEqual(Event.objects.get().title, "Node Meetup")
+        self.assertEqual(Registration.objects.count(), 1)
+
+    @override_settings(MONGODB_URI="mongodb://127.0.0.1:27017/eventflow")
+    def test_management_command_converts_missing_field_to_command_error(self):
+        bad_id = ObjectId()
+        db = mongomock.MongoClient().eventflow
+        db.events.insert_one({"_id": bad_id, "date": datetime(2099, 1, 1, tzinfo=timezone.utc)})
+
+        mock_client = mock.MagicMock()
+        mock_client.get_default_database.return_value = db
+
+        with mock.patch("eventdata.management.commands.sync_from_mongo.MongoClient", return_value=mock_client):
+            with self.assertRaises(CommandError) as ctx:
+                call_command("sync_from_mongo")
+
+        self.assertIn(str(bad_id), str(ctx.exception))
+        self.assertIn("title", str(ctx.exception))
+        mock_client.close.assert_called_once()
 
 
 class AdminTests(TestCase):
