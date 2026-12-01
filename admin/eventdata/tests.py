@@ -1,9 +1,14 @@
 from datetime import datetime, timezone
+from io import StringIO
+from unittest import mock
 
 import mongomock
 from bson import ObjectId
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase, override_settings
+from pymongo.errors import PyMongoError
 
 from .models import Event, Registration
 from .sync import sync_from_mongo
@@ -65,3 +70,49 @@ class AdminTests(TestCase):
     def test_admin_is_read_only(self):
         self.assertEqual(self.client.get("/eventdata/event/add/").status_code, 403)
         self.assertEqual(self.client.get(f"/eventdata/event/{Event.objects.get().pk}/delete/").status_code, 403)
+
+
+class SyncCommandTests(TestCase):
+    @override_settings(MONGODB_URI="")
+    def test_missing_mongodb_uri_raises_command_error(self):
+        with self.assertRaises(CommandError) as ctx:
+            call_command("sync_from_mongo")
+        self.assertIn("MONGODB_URI", str(ctx.exception))
+
+    @override_settings(MONGODB_URI="mongodb://127.0.0.1:27017/eventflow")
+    def test_sync_command_succeeds_and_closes_client(self):
+        mock_client = mock.MagicMock()
+        mock_client.get_default_database.return_value = make_db()
+        stdout = StringIO()
+
+        with mock.patch("eventdata.management.commands.sync_from_mongo.MongoClient", return_value=mock_client):
+            call_command("sync_from_mongo", stdout=stdout)
+
+        self.assertIn("Synced 1 events and 1 registrations.", stdout.getvalue())
+        self.assertEqual(Event.objects.count(), 1)
+        self.assertEqual(Registration.objects.count(), 1)
+        mock_client.close.assert_called_once()
+
+    @override_settings(MONGODB_URI="mongodb://127.0.0.1:27017/eventflow")
+    def test_pymongo_error_raises_command_error_and_closes_client(self):
+        mock_client = mock.MagicMock()
+        mock_client.get_default_database.side_effect = PyMongoError("connection refused")
+
+        with mock.patch("eventdata.management.commands.sync_from_mongo.MongoClient", return_value=mock_client):
+            with self.assertRaises(CommandError) as ctx:
+                call_command("sync_from_mongo")
+
+        self.assertIn("Could not read from MongoDB", str(ctx.exception))
+        mock_client.close.assert_called_once()
+
+    @override_settings(MONGODB_URI="mongodb://127.0.0.1:27017/eventflow")
+    def test_unexpected_sync_failure_still_closes_client(self):
+        mock_client = mock.MagicMock()
+        mock_client.get_default_database.return_value = make_db()
+
+        with mock.patch("eventdata.management.commands.sync_from_mongo.MongoClient", return_value=mock_client):
+            with mock.patch("eventdata.management.commands.sync_from_mongo.sync_from_mongo", side_effect=RuntimeError("boom")):
+                with self.assertRaises(RuntimeError):
+                    call_command("sync_from_mongo")
+
+        mock_client.close.assert_called_once()
