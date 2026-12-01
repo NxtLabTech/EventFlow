@@ -9,6 +9,9 @@ export function validateEvent(v) {
   const errors = {};
   if (!v.title.trim()) errors.title = 'Title is required';
   else if (v.title.trim().length > 100) errors.title = 'Title must be at most 100 characters';
+  if ((v.description || '').trim().length > 2000) {
+    errors.description = 'Description must be at most 2000 characters';
+  }
   if (!v.date) errors.date = 'Date is required';
   if (!v.time) errors.time = 'Time is required';
   if (!v.location.trim()) errors.location = 'Location is required';
@@ -24,7 +27,9 @@ export function validateEvent(v) {
 // and may throw an ApiError (its `details` are shown next to the fields).
 export default function EventForm({ initialValues, onSubmit, submitLabel = 'Save event' }) {
   const [values, setValues] = useState(
-    initialValues ? { ...empty, ...initialValues, date: toDateInput(initialValues.date) } : empty
+    initialValues
+      ? { ...empty, ...initialValues, description: initialValues.description || '', date: toDateInput(initialValues.date) }
+      : empty
   );
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
