@@ -1,9 +1,13 @@
 from datetime import datetime, timezone
+from unittest import mock
 
 import mongomock
 from bson import ObjectId
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase, override_settings
 
 from .models import Event, Registration
 from .sync import sync_from_mongo
@@ -50,6 +54,63 @@ class SyncTests(TestCase):
         sync_from_mongo(db)
         self.assertEqual(Event.objects.count(), 1)
         self.assertEqual(Registration.objects.count(), 1)
+
+    def test_oversized_event_title_raises_validation_error_and_rolls_back(self):
+        sync_from_mongo(make_db())
+        db = make_db()
+        db.events.update_one({}, {"$set": {"title": "x" * 101}})
+
+        with self.assertRaises(ValidationError) as ctx:
+            sync_from_mongo(db)
+
+        self.assertIn("title", str(ctx.exception))
+        self.assertEqual(Event.objects.get().title, "Node Meetup")
+        self.assertEqual(Registration.objects.count(), 1)
+
+    def test_invalid_event_capacity_raises_validation_error_and_rolls_back(self):
+        sync_from_mongo(make_db())
+        db = make_db()
+        db.events.update_one({}, {"$set": {"capacity": -5}})
+
+        with self.assertRaises(ValidationError) as ctx:
+            sync_from_mongo(db)
+
+        self.assertIn("capacity", str(ctx.exception))
+        self.assertEqual(Event.objects.get().capacity, 10)
+
+    def test_invalid_registration_email_raises_validation_error_and_rolls_back(self):
+        sync_from_mongo(make_db())
+        db = make_db()
+        db.registrations.update_one({"name": "Asha"}, {"$set": {"email": "not-an-email"}})
+
+        with self.assertRaises(ValidationError) as ctx:
+            sync_from_mongo(db)
+
+        self.assertIn("email", str(ctx.exception))
+        self.assertEqual(Registration.objects.get().email, "asha@example.com")
+
+    def test_oversized_registration_name_raises_validation_error(self):
+        db = make_db()
+        db.registrations.update_one({"name": "Asha"}, {"$set": {"name": "a" * 101}})
+
+        with self.assertRaises(ValidationError) as ctx:
+            sync_from_mongo(db)
+
+        self.assertIn("name", str(ctx.exception))
+
+    @override_settings(MONGODB_URI="mongodb://127.0.0.1:27017/eventflow")
+    def test_management_command_converts_validation_error_to_command_error(self):
+        db = make_db()
+        db.events.update_one({}, {"$set": {"title": "x" * 101}})
+        mock_client = mock.MagicMock()
+        mock_client.get_default_database.return_value = db
+
+        with mock.patch("eventdata.management.commands.sync_from_mongo.MongoClient", return_value=mock_client):
+            with self.assertRaises(CommandError) as ctx:
+                call_command("sync_from_mongo")
+
+        self.assertIn("title", str(ctx.exception))
+        mock_client.close.assert_called_once()
 
 
 class AdminTests(TestCase):
