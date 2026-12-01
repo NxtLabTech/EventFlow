@@ -71,6 +71,17 @@ describe('events', () => {
     expect(res.body.map((e) => e.title)).toEqual(['Sooner', 'Later']);
   });
 
+  test('includes registrationCount for each event in list', async () => {
+    const first = await createEvent({ title: 'First', date: '2099-02-01', capacity: 5 });
+    await createEvent({ title: 'Second', date: '2099-03-01', capacity: 10 });
+    await request(app).post(`/api/events/${first._id}/register`).send({ name: 'Asha', email: 'asha@example.com' });
+
+    const res = await request(app).get('/api/events');
+    expect(res.status).toBe(200);
+    expect(res.body[0]).toMatchObject({ title: 'First', registrationCount: 1, capacity: 5 });
+    expect(res.body[1]).toMatchObject({ title: 'Second', registrationCount: 0, capacity: 10 });
+  });
+
   test('gets an event by id with registration count', async () => {
     const event = await createEvent();
     const res = await request(app).get(`/api/events/${event._id}`);

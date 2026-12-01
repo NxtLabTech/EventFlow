@@ -21,8 +21,16 @@ async function createEvent(req, res) {
 }
 
 async function listEvents(req, res) {
-  const events = await Event.find().sort({ date: 1, time: 1 });
-  res.json(events);
+  const events = await Event.find().sort({ date: 1, time: 1 }).lean();
+  if (events.length === 0) return res.json([]);
+
+  const counts = await Registration.aggregate([
+    { $match: { eventId: { $in: events.map((e) => e._id) } } },
+    { $group: { _id: '$eventId', count: { $sum: 1 } } },
+  ]);
+  const countMap = new Map(counts.map((c) => [String(c._id), c.count]));
+
+  res.json(events.map((e) => ({ ...e, registrationCount: countMap.get(String(e._id)) || 0 })));
 }
 
 async function getEvent(req, res) {
