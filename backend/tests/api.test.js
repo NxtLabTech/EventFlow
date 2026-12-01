@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createRequire } from 'node:module';
+import { vi } from 'vitest';
 
 // Load the CommonJS app through require so the app and the tests share one Mongoose instance
 const require = createRequire(import.meta.url);
@@ -177,6 +178,32 @@ describe('stats & misc', () => {
   test('invalid JSON returns 400 and unknown route 404', async () => {
     const bad = await request(app).post('/api/events').set('Content-Type', 'application/json').send('{bad');
     expect(bad.status).toBe(400);
+    expect(bad.body.error).toBe('Invalid JSON body');
     expect((await request(app).get('/api/nope')).status).toBe(404);
+  });
+
+  test('oversized JSON returns 413 and unsupported Content-Encoding returns 415', async () => {
+    const large = await request(app)
+      .post('/api/events')
+      .send({ description: 'x'.repeat(110000) });
+    expect(large.status).toBe(413);
+    expect(large.body.error).toBe('Request payload is too large');
+
+    const unsupported = await request(app)
+      .post('/api/events')
+      .set('Content-Encoding', 'unsupported')
+      .send({});
+    expect(unsupported.status).toBe(415);
+    expect(unsupported.body.error).toBe('Unsupported content encoding');
+  });
+
+  test('unexpected errors still return 500 without leaking stack traces', async () => {
+    const findSpy = vi.spyOn(Event, 'find').mockImplementationOnce(() => {
+      throw new Error('database boom');
+    });
+    const res = await request(app).get('/api/events');
+    expect(res.status).toBe(500);
+    expect(res.body.error).toBe('Internal server error');
+    findSpy.mockRestore();
   });
 });
