@@ -74,6 +74,23 @@ describe('RegistrationForm', () => {
 });
 
 describe('EventsList', () => {
+  test('shows loading state while fetching and hides it once resolved', async () => {
+    let resolveFetch;
+    globalThis.fetch = vi.fn().mockReturnValue(
+      new Promise((resolve) => {
+        resolveFetch = resolve;
+      })
+    );
+    render(<MemoryRouter><EventsList /></MemoryRouter>);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading events...');
+    expect(screen.queryByText('No events yet')).not.toBeInTheDocument();
+
+    resolveFetch({ ok: true, status: 200, json: async () => [] });
+    expect(await screen.findByText('No events yet')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   test('shows the empty state when there are no events', async () => {
     mockFetch(200, []);
     render(<MemoryRouter><EventsList /></MemoryRouter>);
