@@ -137,4 +137,59 @@ describe('EventDetails', () => {
     expect(await screen.findByText('asha@example.com')).toBeInTheDocument();
     expect(screen.getByText('Registration successful!')).toBeInTheDocument();
   });
+
+  test('cancels deletion without calling the delete API', async () => {
+    const fetchMock = vi.fn(async (url) => {
+      const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+      if (url.endsWith('/registrations')) return ok([]);
+      return ok(event);
+    });
+    globalThis.fetch = fetchMock;
+    renderDetails();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Are you sure you want to delete this event?');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, opts]) => opts?.method === 'DELETE')).toBe(false);
+    expect(screen.getByText('Node Meetup')).toBeInTheDocument();
+  });
+
+  test('deletes event after confirmation and shows success message on events page', async () => {
+    globalThis.fetch = vi.fn(async (url, opts) => {
+      const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+      if (opts?.method === 'DELETE') return ok({ message: 'Event deleted' });
+      if (url.endsWith('/registrations')) return ok([]);
+      if (url.endsWith('/api/events')) return ok([]);
+      return ok(event);
+    });
+    render(
+      <MemoryRouter initialEntries={['/events/e1']}>
+        <Routes>
+          <Route path="/events" element={<EventsList />} />
+          <Route path="/events/:id" element={<EventDetails />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(await screen.findByText('Event deleted successfully.')).toBeInTheDocument();
+  });
+
+  test('shows error message if event deletion fails', async () => {
+    globalThis.fetch = vi.fn(async (url, opts) => {
+      if (opts?.method === 'DELETE') return { ok: false, status: 500, json: async () => ({ error: 'Delete failed' }) };
+      if (url.endsWith('/registrations')) return { ok: true, status: 200, json: async () => [] };
+      return { ok: true, status: 200, json: async () => event };
+    });
+    renderDetails();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Delete failed');
+  });
 });
