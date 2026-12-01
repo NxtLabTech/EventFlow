@@ -18,11 +18,8 @@ export default function EventsList() {
           New Event
         </Link>
       </div>
-      
       {loading && <Loading label="Loading events..." />}
       {error && <ErrorMessage message={error.message} onRetry={reload} />}
-      
-      
       {!loading && events && events.length === 0 && (
         <EmptyState title="No events yet">
           <Link to="/events/new" className="text-indigo-600 underline">
@@ -30,9 +27,6 @@ export default function EventsList() {
           </Link>
         </EmptyState>
       )}
-
-      
-
       {events && events.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {events.map((e) => (
