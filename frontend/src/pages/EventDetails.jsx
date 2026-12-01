@@ -23,6 +23,7 @@ export default function EventDetails() {
 
   const e = event.data;
   const isFull = e.registrationCount >= e.capacity;
+  const description = typeof e.description === 'string' ? e.description.trim() : '';
 
   async function handleDelete() {
     if (!window.confirm(`Delete "${e.title}" and all its registrations?`)) return;
@@ -54,7 +55,11 @@ export default function EventDetails() {
           </div>
         </div>
         {deleteError && <div className="mt-3"><ErrorMessage message={deleteError} /></div>}
-        <p className="mt-3 text-slate-600">{e.description || 'No description provided.'}</p>
+        {description ? (
+          <p className="mt-3 whitespace-pre-line text-slate-600">{description}</p>
+        ) : (
+          <p className="mt-3 italic text-slate-400">No description provided.</p>
+        )}
         <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
           <div><dt className="inline font-medium">Date: </dt><dd className="inline">{formatDate(e.date)}</dd></div>
           <div><dt className="inline font-medium">Time: </dt><dd className="inline">{e.time}</dd></div>

@@ -42,11 +42,25 @@ const createEvent = async (overrides) => (await request(app).post('/api/events')
 
 describe('events', () => {
   test('creates an event', async () => {
-    const res = await request(app).post('/api/events').send(validEvent());
+    const res = await request(app).post('/api/events').send(validEvent({ description: '  Talks about Node.js  ' }));
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ title: 'Node Meetup', capacity: 2 });
+    expect(res.body).toMatchObject({ title: 'Node Meetup', description: 'Talks about Node.js', capacity: 2 });
     expect(res.body._id).toBeDefined();
     expect(res.body.createdAt).toBeDefined();
+  });
+
+  test('defaults empty, null, or omitted description to empty string', async () => {
+    const omitted = await request(app).post('/api/events').send(validEvent({ description: undefined }));
+    expect(omitted.status).toBe(201);
+    expect(omitted.body.description).toBe('');
+
+    const nulled = await request(app).post('/api/events').send(validEvent({ description: null }));
+    expect(nulled.status).toBe(201);
+    expect(nulled.body.description).toBe('');
+
+    const blank = await request(app).post('/api/events').send(validEvent({ description: '   ' }));
+    expect(blank.status).toBe(201);
+    expect(blank.body.description).toBe('');
   });
 
   test('rejects invalid event data with 400', async () => {
@@ -57,10 +71,18 @@ describe('events', () => {
     expect(Object.keys(res.body.details)).toEqual(expect.arrayContaining(['title', 'date', 'capacity']));
   });
 
-  test('rejects overly long title', async () => {
-    const res = await request(app).post('/api/events').send(validEvent({ title: 'x'.repeat(101) }));
-    expect(res.status).toBe(400);
-    expect(res.body.details.title).toBeDefined();
+  test('rejects overly long title or description and non-string description', async () => {
+    const longTitle = await request(app).post('/api/events').send(validEvent({ title: 'x'.repeat(101) }));
+    expect(longTitle.status).toBe(400);
+    expect(longTitle.body.details.title).toBeDefined();
+
+    const longDesc = await request(app).post('/api/events').send(validEvent({ description: 'x'.repeat(2001) }));
+    expect(longDesc.status).toBe(400);
+    expect(longDesc.body.details.description).toBeDefined();
+
+    const nonStringDesc = await request(app).post('/api/events').send(validEvent({ description: 123 }));
+    expect(nonStringDesc.status).toBe(400);
+    expect(nonStringDesc.body.details.description).toBeDefined();
   });
 
   test('lists events sorted by date', async () => {
@@ -76,6 +98,7 @@ describe('events', () => {
     const res = await request(app).get(`/api/events/${event._id}`);
     expect(res.status).toBe(200);
     expect(res.body.title).toBe('Node Meetup');
+    expect(res.body.description).toBe('Talks about Node.js');
     expect(res.body.registrationCount).toBe(0);
   });
 
@@ -86,13 +109,19 @@ describe('events', () => {
     expect(malformed.status).toBe(404);
   });
 
-  test('updates an event', async () => {
+  test('updates an event including description', async () => {
     const event = await createEvent();
     const res = await request(app)
       .put(`/api/events/${event._id}`)
-      .send(validEvent({ title: 'Renamed', capacity: 10 }));
+      .send(validEvent({ title: 'Renamed', description: 'Updated agenda', capacity: 10 }));
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ title: 'Renamed', capacity: 10 });
+    expect(res.body).toMatchObject({ title: 'Renamed', description: 'Updated agenda', capacity: 10 });
+
+    const cleared = await request(app)
+      .put(`/api/events/${event._id}`)
+      .send(validEvent({ description: '' }));
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.description).toBe('');
   });
 
   test('does not allow capacity below current registrations', async () => {
