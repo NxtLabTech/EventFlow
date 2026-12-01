@@ -156,6 +156,38 @@ describe('registrations', () => {
     expect(res.body.error).toMatch(/full/i);
   });
 
+  test('enforces capacity atomically under concurrent registration requests', async () => {
+    const event = await createEvent({ capacity: 2 });
+    const attempts = Array.from({ length: 6 }, (_, i) =>
+      request(app)
+        .post(`/api/events/${event._id}/register`)
+        .send({ name: `User ${i}`, email: `user${i}@example.com` })
+    );
+    const results = await Promise.all(attempts);
+    const created = results.filter((r) => r.status === 201);
+    const rejected = results.filter((r) => r.status === 409);
+
+    expect(created).toHaveLength(2);
+    expect(rejected).toHaveLength(4);
+    rejected.forEach((r) => expect(r.body.error).toMatch(/full/i));
+    expect(await Registration.countDocuments({ eventId: event._id })).toBe(2);
+  });
+
+  test('concurrent duplicate email does not consume an available seat', async () => {
+    const event = await createEvent({ capacity: 2 });
+    const [r1, r2] = await Promise.all([
+      request(app).post(`/api/events/${event._id}/register`).send({ name: 'A', email: 'dup@example.com' }),
+      request(app).post(`/api/events/${event._id}/register`).send({ name: 'A', email: 'dup@example.com' }),
+    ]);
+    expect([r1.status, r2.status].sort()).toEqual([201, 409]);
+
+    const secondSeat = await request(app)
+      .post(`/api/events/${event._id}/register`)
+      .send({ name: 'B', email: 'other@example.com' });
+    expect(secondSeat.status).toBe(201);
+    expect(await Registration.countDocuments({ eventId: event._id })).toBe(2);
+  });
+
   test('registration for a nonexistent event returns 404', async () => {
     const id = new mongoose.Types.ObjectId();
     const post = await request(app).post(`/api/events/${id}/register`).send({ name: 'A', email: 'a@x.com' });
