@@ -9,15 +9,22 @@ async function registerParticipant(req, res) {
   const { errors, value } = validateRegistrationInput(req.body);
   if (Object.keys(errors).length) throw new HttpError(400, 'Validation failed', errors);
 
+  const DUPLICATE_MSG = 'You are already registered for this event.';
+
   const existing = await Registration.exists({ eventId: event._id, email: value.email });
-  if (existing) throw new HttpError(409, 'This email is already registered for this event');
+  if (existing) throw new HttpError(409, DUPLICATE_MSG);
 
   const count = await Registration.countDocuments({ eventId: event._id });
   if (count >= event.capacity) throw new HttpError(409, 'Event is full');
 
-  // The unique index turns a concurrent duplicate into a 409 via the error handler.
-  const registration = await Registration.create({ ...value, eventId: event._id });
-  res.status(201).json(registration);
+  // The unique index turns a concurrent duplicate into a 409 with the same clear message.
+  try {
+    const registration = await Registration.create({ ...value, eventId: event._id });
+    res.status(201).json(registration);
+  } catch (err) {
+    if (err.code === 11000) throw new HttpError(409, DUPLICATE_MSG);
+    throw err;
+  }
 }
 
 async function listRegistrations(req, res) {

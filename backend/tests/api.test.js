@@ -141,11 +141,40 @@ describe('registrations', () => {
   });
 
   test('rejects duplicate registration with 409', async () => {
-    const event = await createEvent();
+    const event = await createEvent({ capacity: 5 });
     const body = { name: 'Asha', email: 'asha@example.com' };
     await request(app).post(`/api/events/${event._id}/register`).send(body);
-    const res = await request(app).post(`/api/events/${event._id}/register`).send({ ...body, email: 'ASHA@example.com' });
+    const res = await request(app)
+      .post(`/api/events/${event._id}/register`)
+      .send({ ...body, email: '  ASHA@example.com ' });
     expect(res.status).toBe(409);
+    expect(res.body.error).toBe('You are already registered for this event.');
+  });
+
+  test('rejects concurrent duplicate registrations with clear 409 message', async () => {
+    const event = await createEvent({ capacity: 5 });
+    const body = { name: 'Asha', email: 'asha@example.com' };
+    const [r1, r2] = await Promise.all([
+      request(app).post(`/api/events/${event._id}/register`).send(body),
+      request(app).post(`/api/events/${event._id}/register`).send(body),
+    ]);
+    const statuses = [r1.status, r2.status].sort();
+    expect(statuses).toEqual([201, 409]);
+    const rejected = r1.status === 409 ? r1 : r2;
+    expect(rejected.body.error).toBe('You are already registered for this event.');
+    expect(await Registration.countDocuments({ eventId: event._id })).toBe(1);
+  });
+
+  test('allows the same email to register for different events', async () => {
+    const eventA = await createEvent({ title: 'Event A' });
+    const eventB = await createEvent({ title: 'Event B' });
+    const body = { name: 'Asha', email: 'asha@example.com' };
+
+    const resA = await request(app).post(`/api/events/${eventA._id}/register`).send(body);
+    const resB = await request(app).post(`/api/events/${eventB._id}/register`).send(body);
+    expect(resA.status).toBe(201);
+    expect(resB.status).toBe(201);
+    expect(await Registration.countDocuments({ email: 'asha@example.com' })).toBe(2);
   });
 
   test('rejects registration when capacity is reached', async () => {
