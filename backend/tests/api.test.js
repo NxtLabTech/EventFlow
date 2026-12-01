@@ -140,6 +140,18 @@ describe('registrations', () => {
     expect(Object.keys(res.body.details)).toEqual(expect.arrayContaining(['name', 'email']));
   });
 
+  test.each(['user@', '@example.com', 'user@.com', 'user@domain..com', 'user@domain', 'x'.repeat(250) + '@example.com'])(
+    'rejects malformed email %s with 400',
+    async (badEmail) => {
+      const event = await createEvent();
+      const res = await request(app)
+        .post(`/api/events/${event._id}/register`)
+        .send({ name: 'Asha', email: badEmail });
+      expect(res.status).toBe(400);
+      expect(res.body.details.email).toMatch(/valid email/i);
+    }
+  );
+
   test('rejects duplicate registration with 409', async () => {
     const event = await createEvent();
     const body = { name: 'Asha', email: 'asha@example.com' };

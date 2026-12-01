@@ -3,7 +3,7 @@ import { api } from '../api/client.js';
 import FormField from './FormField.jsx';
 import ErrorMessage from './ErrorMessage.jsx';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 export default function RegistrationForm({ eventId, disabled, onRegistered }) {
   const [values, setValues] = useState({ name: '', email: '' });
@@ -21,7 +21,10 @@ export default function RegistrationForm({ eventId, disabled, onRegistered }) {
 
     const found = {};
     if (!values.name.trim()) found.name = 'Name is required';
-    if (!EMAIL_RE.test(values.email.trim())) found.email = 'Enter a valid email address';
+    const trimmedEmail = values.email.trim();
+    if (!trimmedEmail || trimmedEmail.length > 254 || !EMAIL_RE.test(trimmedEmail)) {
+      found.email = 'Please enter a valid email address.';
+    }
     setErrors(found);
     if (Object.keys(found).length) return;
 

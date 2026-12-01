@@ -48,7 +48,17 @@ describe('RegistrationForm', () => {
     await userEvent.type(screen.getByLabelText('Name'), 'Asha');
     await userEvent.type(screen.getByLabelText('Email'), 'not-an-email');
     await userEvent.click(screen.getByRole('button', { name: 'Register' }));
-    expect(screen.getByText('Enter a valid email address')).toBeInTheDocument();
+    expect(screen.getByText('Please enter a valid email address.')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test('rejects malformed domain emails without calling the API', async () => {
+    mockFetch(201, {});
+    render(<RegistrationForm eventId="abc" />);
+    await userEvent.type(screen.getByLabelText('Name'), 'Asha');
+    await userEvent.type(screen.getByLabelText('Email'), 'asha@.example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Register' }));
+    expect(screen.getByText('Please enter a valid email address.')).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
 
