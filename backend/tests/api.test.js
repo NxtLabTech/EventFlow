@@ -63,6 +63,34 @@ describe('events', () => {
     expect(res.body.details.title).toBeDefined();
   });
 
+  test.each([
+    { label: 'zero', capacity: 0, expected: 'Capacity must be greater than 0.' },
+    { label: 'negative', capacity: -5, expected: 'Capacity must be greater than 0.' },
+    { label: 'empty string', capacity: '', expected: 'capacity is required' },
+    { label: 'whitespace string', capacity: '   ', expected: 'capacity is required' },
+    { label: 'null', capacity: null, expected: 'capacity is required' },
+    { label: 'non-numeric string', capacity: 'abc', expected: 'Capacity must be a valid whole number.' },
+    { label: 'decimal', capacity: 2.5, expected: 'Capacity must be a valid whole number.' },
+    { label: 'boolean', capacity: true, expected: 'Capacity must be a valid whole number.' },
+    { label: 'exceeds max', capacity: 100001, expected: 'Capacity must be at most 100000.' },
+  ])('rejects invalid capacity ($label) on create and update', async ({ capacity, expected }) => {
+    const createRes = await request(app).post('/api/events').send(validEvent({ capacity }));
+    expect(createRes.status).toBe(400);
+    expect(createRes.body.error).toBe('Validation failed');
+    expect(createRes.body.details.capacity).toBe(expected);
+
+    const existing = await createEvent({ capacity: 10 });
+    const updateRes = await request(app).put(`/api/events/${existing._id}`).send(validEvent({ capacity }));
+    expect(updateRes.status).toBe(400);
+    expect(updateRes.body.details.capacity).toBe(expected);
+  });
+
+  test('accepts valid positive numeric string capacity', async () => {
+    const res = await request(app).post('/api/events').send(validEvent({ capacity: ' 42 ' }));
+    expect(res.status).toBe(201);
+    expect(res.body.capacity).toBe(42);
+  });
+
   test('lists events sorted by date', async () => {
     await createEvent({ title: 'Later', date: '2099-05-01' });
     await createEvent({ title: 'Sooner', date: '2099-02-01' });

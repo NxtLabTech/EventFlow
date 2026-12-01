@@ -62,13 +62,20 @@ function validateEventInput(input) {
   }
 
   const cap = body.capacity;
-  const capNum = typeof cap === 'string' && cap.trim() !== '' ? Number(cap) : cap;
-  if (cap === undefined || cap === null || cap === '') {
+  const isEmptyCap = cap === undefined || cap === null || (isString(cap) && cap.trim() === '');
+  if (isEmptyCap) {
     errors.capacity = 'capacity is required';
-  } else if (!Number.isInteger(capNum) || capNum < 1 || capNum > 100000) {
-    errors.capacity = 'capacity must be a positive whole number (max 100000)';
   } else {
-    value.capacity = capNum;
+    const capNum = isString(cap) ? Number(cap.trim()) : cap;
+    if (typeof capNum !== 'number' || !Number.isInteger(capNum)) {
+      errors.capacity = 'Capacity must be a valid whole number.';
+    } else if (capNum < 1) {
+      errors.capacity = 'Capacity must be greater than 0.';
+    } else if (capNum > 100000) {
+      errors.capacity = 'Capacity must be at most 100000.';
+    } else {
+      value.capacity = capNum;
+    }
   }
 
   return { errors, value };
