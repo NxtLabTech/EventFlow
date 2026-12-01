@@ -4,11 +4,18 @@ function notFound(req, res, next) {
   next(new HttpError(404, `Route not found: ${req.method} ${req.originalUrl}`));
 }
 
+const PARSER_ERRORS = {
+  'entity.parse.failed': { status: 400, error: 'Invalid JSON body' },
+  'entity.too.large': { status: 413, error: 'Request payload is too large' },
+  'encoding.unsupported': { status: 415, error: 'Unsupported content encoding' },
+};
+
 // Centralized error handler. Never leaks stack traces; details only outside production.
 // eslint-disable-next-line no-unused-vars
 function errorHandler(err, req, res, next) {
-  if (err.type === 'entity.parse.failed') {
-    return res.status(400).json({ error: 'Invalid JSON body' });
+  const parserError = PARSER_ERRORS[err.type];
+  if (parserError) {
+    return res.status(parserError.status).json({ error: parserError.error });
   }
   if (err instanceof HttpError) {
     const body = { error: err.message };
