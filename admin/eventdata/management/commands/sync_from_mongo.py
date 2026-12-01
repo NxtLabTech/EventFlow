@@ -3,7 +3,7 @@ from django.core.management.base import BaseCommand, CommandError
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
-from eventdata.sync import sync_from_mongo
+from eventdata.sync import SyncError, sync_from_mongo
 
 
 class Command(BaseCommand):
@@ -17,6 +17,8 @@ class Command(BaseCommand):
             events, registrations = sync_from_mongo(client.get_default_database())
         except PyMongoError as exc:
             raise CommandError(f"Could not read from MongoDB: {exc}") from exc
+        except SyncError as exc:
+            raise CommandError(str(exc)) from exc
         finally:
             client.close()
         self.stdout.write(self.style.SUCCESS(f"Synced {events} events and {registrations} registrations."))
