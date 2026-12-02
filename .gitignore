@@ -144,3 +144,7 @@ vite.config.ts.timestamp-*
 
 # Local MongoDB data directory
 .mongodb-data/
+
+.env
+.env.local
+.env.*.local
