@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 // Load the CommonJS app through require so the app and the tests share one Mongoose instance
 const require = createRequire(import.meta.url);
 const app = require('../src/app.js');
+const express = require('express');
+const { errorHandler } = require('../src/middleware/errorHandler.js');
 const Event = require('../src/models/Event.js');
 const Registration = require('../src/models/Registration.js');
 const mongoose = require('mongoose');
@@ -177,6 +179,38 @@ describe('stats & misc', () => {
   test('invalid JSON returns 400 and unknown route 404', async () => {
     const bad = await request(app).post('/api/events').set('Content-Type', 'application/json').send('{bad');
     expect(bad.status).toBe(400);
+    expect(bad.body.error).toBe('Invalid JSON body');
     expect((await request(app).get('/api/nope')).status).toBe(404);
+  });
+
+  test('oversized JSON returns 413', async () => {
+    const res = await request(app)
+      .post('/api/events')
+      .send({ description: 'x'.repeat(110000) });
+    expect(res.status).toBe(413);
+    expect(res.body.error).toBe('Request body too large');
+  });
+
+  test('unsupported content encoding returns 415', async () => {
+    const res = await request(app)
+      .post('/api/events')
+      .set('Content-Encoding', 'unsupported')
+      .send({});
+    expect(res.status).toBe(415);
+    expect(res.body.error).toBe('Unsupported content encoding');
+  });
+
+  test('unexpected errors still return 500', async () => {
+    const failingApp = express();
+    failingApp.get('/failure', (req, res, next) => next(new Error('Unexpected failure')));
+    failingApp.use(errorHandler);
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await request(failingApp).get('/failure');
+      expect(res.status).toBe(500);
+      expect(res.body.error).toBe('Internal server error');
+    } finally {
+      logError.mockRestore();
+    }
   });
 });
