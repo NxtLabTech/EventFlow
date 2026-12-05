@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta, timezone
 
 import mongomock
@@ -105,3 +106,47 @@ def test_analytics_without_database_config_returns_503(monkeypatch):
     res = TestClient(app).get("/analytics/events")
     assert res.status_code == 503
     assert res.json() == {"detail": "Database not configured"}
+
+
+def test_health_database_error_logs_exception(caplog):
+    class BrokenDb:
+        def command(self, cmd):
+            raise PyMongoError("connection failure")
+
+    app.dependency_overrides[get_db] = lambda: BrokenDb()
+    try:
+        with caplog.at_level(logging.ERROR):
+            res = TestClient(app).get("/health")
+    finally:
+        app.dependency_overrides.clear()
+    assert res.status_code == 503
+    assert res.json() == {"detail": "Database unavailable"}
+    assert "MongoDB health check failed" in caplog.text
+    assert "connection failure" in caplog.text
+
+
+def test_analytics_database_error_logs_exception(caplog):
+    class BrokenDb:
+        def __getitem__(self, name):
+            raise PyMongoError("boom")
+
+    app.dependency_overrides[get_db] = lambda: BrokenDb()
+    try:
+        with caplog.at_level(logging.ERROR):
+            res = TestClient(app).get("/analytics/events")
+    finally:
+        app.dependency_overrides.clear()
+    assert res.status_code == 503
+    assert res.json() == {"detail": "Database unavailable"}
+    assert "Failed to fetch event analytics from MongoDB" in caplog.text
+    assert "boom" in caplog.text
+
+
+def test_database_config_error_logs_exception(monkeypatch, caplog):
+    monkeypatch.delenv("MONGODB_URI", raising=False)
+    with caplog.at_level(logging.ERROR):
+        res = TestClient(app).get("/health")
+    assert res.status_code == 503
+    assert res.json() == {"detail": "Database not configured"}
+    assert "Database configuration error" in caplog.text
+    assert "MONGODB_URI is not set" in caplog.text
