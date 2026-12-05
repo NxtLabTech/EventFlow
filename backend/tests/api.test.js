@@ -86,13 +86,51 @@ describe('events', () => {
     expect(malformed.status).toBe(404);
   });
 
+  test('creates an event with an optional description or defaults to empty string when omitted', async () => {
+    const withDesc = await request(app)
+      .post('/api/events')
+      .send(validEvent({ description: '  Hands-on workshop  ' }));
+    expect(withDesc.status).toBe(201);
+    expect(withDesc.body.description).toBe('Hands-on workshop');
+
+    const payloadWithoutDesc = validEvent();
+    delete payloadWithoutDesc.description;
+    const withoutDesc = await request(app).post('/api/events').send(payloadWithoutDesc);
+    expect(withoutDesc.status).toBe(201);
+    expect(withoutDesc.body.description).toBe('');
+  });
+
+  test('rejects overly long description', async () => {
+    const res = await request(app).post('/api/events').send(validEvent({ description: 'x'.repeat(2001) }));
+    expect(res.status).toBe(400);
+    expect(res.body.details.description).toBeDefined();
+  });
+
   test('updates an event', async () => {
     const event = await createEvent();
     const res = await request(app)
       .put(`/api/events/${event._id}`)
-      .send(validEvent({ title: 'Renamed', capacity: 10 }));
+      .send(validEvent({ title: 'Renamed', description: 'Updated event notes', capacity: 10 }));
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ title: 'Renamed', capacity: 10 });
+    expect(res.body).toMatchObject({ title: 'Renamed', description: 'Updated event notes', capacity: 10 });
+  });
+
+  test('clears description when updated with empty or omitted description', async () => {
+    const event = await createEvent({ description: 'Initial details' });
+    const clearedEmpty = await request(app)
+      .put(`/api/events/${event._id}`)
+      .send(validEvent({ description: '' }));
+    expect(clearedEmpty.status).toBe(200);
+    expect(clearedEmpty.body.description).toBe('');
+
+    await request(app)
+      .put(`/api/events/${event._id}`)
+      .send(validEvent({ description: 'Temp details' }));
+    const payloadWithoutDesc = validEvent();
+    delete payloadWithoutDesc.description;
+    const clearedOmitted = await request(app).put(`/api/events/${event._id}`).send(payloadWithoutDesc);
+    expect(clearedOmitted.status).toBe(200);
+    expect(clearedOmitted.body.description).toBe('');
   });
 
   test('does not allow capacity below current registrations', async () => {

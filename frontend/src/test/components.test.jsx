@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -7,6 +7,8 @@ import RegistrationForm from '../components/RegistrationForm.jsx';
 import EventCard from '../components/EventCard.jsx';
 import EventsList from '../pages/EventsList.jsx';
 import EventDetails from '../pages/EventDetails.jsx';
+import CreateEvent from '../pages/CreateEvent.jsx';
+import EditEvent from '../pages/EditEvent.jsx';
 
 function mockFetch(status, body) {
   globalThis.fetch = vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body });
@@ -29,6 +31,7 @@ describe('EventForm', () => {
     const onSubmit = vi.fn().mockResolvedValue();
     render(<EventForm onSubmit={onSubmit} />);
     await userEvent.type(screen.getByLabelText('Title'), '  Demo Day ');
+    await userEvent.type(screen.getByLabelText('Description'), '  Hands-on workshop  ');
     await userEvent.type(screen.getByLabelText('Date'), '2099-01-15');
     await userEvent.type(screen.getByLabelText('Time'), '10:00');
     await userEvent.type(screen.getByLabelText('Location'), 'Online');
@@ -36,8 +39,43 @@ describe('EventForm', () => {
     await userEvent.type(screen.getByLabelText('Capacity'), '25');
     await userEvent.click(screen.getByRole('button', { name: /save event/i }));
     expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Demo Day', date: '2099-01-15', capacity: 25 })
+      expect.objectContaining({
+        title: 'Demo Day',
+        description: 'Hands-on workshop',
+        date: '2099-01-15',
+        capacity: 25,
+      })
     );
+  });
+
+  test('validates description max length of 2000 characters', async () => {
+    const onSubmit = vi.fn();
+    render(<EventForm onSubmit={onSubmit} />);
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'a'.repeat(2001) } });
+    await userEvent.click(screen.getByRole('button', { name: /save event/i }));
+    expect(screen.getByText('Description must be at most 2000 characters')).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test('handles editing an existing event without a description field', async () => {
+    const onSubmit = vi.fn().mockResolvedValue();
+    render(
+      <EventForm
+        initialValues={{
+          title: 'Legacy Event',
+          description: null,
+          date: '2099-01-15T00:00:00.000Z',
+          time: '10:00',
+          location: 'Online',
+          organizer: 'Team',
+          capacity: 20,
+        }}
+        onSubmit={onSubmit}
+      />
+    );
+    expect(screen.getByLabelText('Description')).toHaveValue('');
+    await userEvent.click(screen.getByRole('button', { name: /save event/i }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ description: '' }));
   });
 });
 
@@ -136,5 +174,126 @@ describe('EventDetails', () => {
     expect(await screen.findByText('Registration successful!')).toBeInTheDocument();
     expect(await screen.findByText('asha@example.com')).toBeInTheDocument();
     expect(screen.getByText('Registration successful!')).toBeInTheDocument();
+  });
+
+  test('displays the event description clearly when provided', async () => {
+    globalThis.fetch = vi.fn(async (url) => {
+      const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+      if (url.endsWith('/registrations')) return ok([]);
+      return ok({ ...event, description: 'First line\nSecond line' });
+    });
+    renderDetails();
+    expect(await screen.findByText(/First line/)).toHaveTextContent('First line Second line');
+    expect(screen.queryByText('No description provided.')).not.toBeInTheDocument();
+  });
+
+  test('gracefully handles existing events without a description', async () => {
+    const legacyEvent = { ...event };
+    delete legacyEvent.description;
+    globalThis.fetch = vi.fn(async (url) => {
+      const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+      if (url.endsWith('/registrations')) return ok([]);
+      return ok(legacyEvent);
+    });
+    renderDetails();
+    expect(await screen.findByText('No description provided.')).toBeInTheDocument();
+    expect(screen.queryByText(/undefined/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('CreateEvent', () => {
+  test('creates an event with an optional description and navigates to details', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({ _id: 'e-new', title: 'Workshop' }),
+    });
+    render(
+      <MemoryRouter initialEntries={['/events/new']}>
+        <Routes>
+          <Route path="/events/new" element={<CreateEvent />} />
+          <Route path="/events/:id" element={<div>Event detail route</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await userEvent.type(screen.getByLabelText('Title'), 'Workshop');
+    await userEvent.type(screen.getByLabelText('Description'), 'Bring a laptop');
+    await userEvent.type(screen.getByLabelText('Date'), '2099-02-10');
+    await userEvent.type(screen.getByLabelText('Time'), '14:00');
+    await userEvent.type(screen.getByLabelText('Location'), 'Room 101');
+    await userEvent.type(screen.getByLabelText('Organizer'), 'NxtLab');
+    await userEvent.type(screen.getByLabelText('Capacity'), '30');
+    await userEvent.click(screen.getByRole('button', { name: /create event/i }));
+
+    expect(await screen.findByText('Event detail route')).toBeInTheDocument();
+    const [, reqInit] = globalThis.fetch.mock.calls[0];
+    expect(JSON.parse(reqInit.body)).toMatchObject({
+      title: 'Workshop',
+      description: 'Bring a laptop',
+    });
+  });
+});
+
+describe('EditEvent', () => {
+  const existing = {
+    _id: 'e1',
+    title: 'Node Meetup',
+    description: 'Initial notes',
+    date: '2099-01-15T00:00:00.000Z',
+    time: '18:30',
+    location: 'Hyderabad',
+    organizer: 'Org',
+    capacity: 25,
+  };
+
+  function renderEdit() {
+    render(
+      <MemoryRouter initialEntries={['/events/e1/edit']}>
+        <Routes>
+          <Route path="/events/:id/edit" element={<EditEvent />} />
+          <Route path="/events/:id" element={<div>Updated event route</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  test('pre-populates and updates the event description', async () => {
+    globalThis.fetch = vi.fn(async (_url, opts) => ({
+      ok: true,
+      status: 200,
+      json: async () => (opts?.method === 'PUT' ? { ...existing, description: 'Updated notes' } : existing),
+    }));
+
+    renderEdit();
+    const descriptionInput = await screen.findByLabelText('Description');
+    expect(descriptionInput).toHaveValue('Initial notes');
+    await userEvent.clear(descriptionInput);
+    await userEvent.type(descriptionInput, 'Updated notes');
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    expect(await screen.findByText('Updated event route')).toBeInTheDocument();
+    const putCall = globalThis.fetch.mock.calls.find(([, opts]) => opts?.method === 'PUT');
+    expect(JSON.parse(putCall[1].body)).toMatchObject({ description: 'Updated notes' });
+  });
+
+  test('allows adding a description to an existing event that has none', async () => {
+    const legacy = { ...existing };
+    delete legacy.description;
+    globalThis.fetch = vi.fn(async (_url, opts) => ({
+      ok: true,
+      status: 200,
+      json: async () => (opts?.method === 'PUT' ? { ...legacy, description: 'Added later' } : legacy),
+    }));
+
+    renderEdit();
+    const descriptionInput = await screen.findByLabelText('Description');
+    expect(descriptionInput).toHaveValue('');
+    await userEvent.type(descriptionInput, 'Added later');
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    expect(await screen.findByText('Updated event route')).toBeInTheDocument();
+    const putCall = globalThis.fetch.mock.calls.find(([, opts]) => opts?.method === 'PUT');
+    expect(JSON.parse(putCall[1].body)).toMatchObject({ description: 'Added later' });
   });
 });
