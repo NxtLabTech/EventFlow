@@ -1,3 +1,4 @@
+import logging
 import os
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -10,6 +11,8 @@ from pymongo.database import Database
 from pymongo.errors import PyMongoError
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="EventFlow Analytics", version="1.0.0")
 
@@ -39,6 +42,7 @@ def get_db() -> Database:
         return _client().get_default_database()
     except (RuntimeError, PyMongoError) as exc:
         # Missing MONGODB_URI, or a URI without a database name
+        logger.exception("Database configuration error")
         raise HTTPException(status_code=503, detail="Database not configured") from exc
 
 
@@ -47,6 +51,7 @@ def health(db: Database = Depends(get_db)) -> HealthResponse:
     try:
         db.command("ping")
     except PyMongoError as exc:
+        logger.exception("MongoDB health check failed")
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
     return HealthResponse(status="ok")
 
@@ -63,4 +68,5 @@ def event_stats(db: Database = Depends(get_db)) -> EventStats:
             upcomingEvents=db["events"].count_documents({"date": {"$gte": today}}),
         )
     except PyMongoError as exc:
+        logger.exception("Failed to fetch event analytics from MongoDB")
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
