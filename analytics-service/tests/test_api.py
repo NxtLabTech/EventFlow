@@ -5,7 +5,14 @@ import pytest
 from fastapi.testclient import TestClient
 from pymongo.errors import PyMongoError
 
-from app.main import app, get_db
+from app.main import _client, app, get_db
+
+
+@pytest.fixture(autouse=True)
+def clear_client_cache():
+    _client.cache_clear()
+    yield
+    _client.cache_clear()
 
 
 @pytest.fixture
@@ -103,5 +110,19 @@ def test_analytics_database_error_returns_503():
 def test_analytics_without_database_config_returns_503(monkeypatch):
     monkeypatch.delenv("MONGODB_URI", raising=False)
     res = TestClient(app).get("/analytics/events")
+    assert res.status_code == 503
+    assert res.json() == {"detail": "Database not configured"}
+
+
+def test_client_cache_is_populated_when_configured(monkeypatch):
+    monkeypatch.setenv("MONGODB_URI", "mongodb://127.0.0.1:27017/eventflow")
+    _client()
+    assert _client.cache_info().currsize == 1
+
+
+def test_client_cache_is_cleared_between_tests(monkeypatch):
+    assert _client.cache_info().currsize == 0
+    monkeypatch.delenv("MONGODB_URI", raising=False)
+    res = TestClient(app).get("/health")
     assert res.status_code == 503
     assert res.json() == {"detail": "Database not configured"}
