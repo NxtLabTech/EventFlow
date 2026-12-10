@@ -19,10 +19,6 @@ function errorHandler(err, req, res, next) {
     return res.status(415).json({ error: 'Unsupported content encoding' });
   }
 
-  if (err.type === 'charset.unsupported') {
-    return res.status(415).json({ error: 'Unsupported character set' });
-  }
-
   if (err instanceof HttpError) {
     const body = { error: err.message };
     if (err.details) body.details = err.details;

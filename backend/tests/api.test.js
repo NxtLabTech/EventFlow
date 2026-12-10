@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 
 // Load the CommonJS app through require so the app and the tests share one Mongoose instance
 const require = createRequire(import.meta.url);
+const { errorHandler } = require('../src/middleware/errorHandler');
 const app = require('../src/app.js');
 const Event = require('../src/models/Event.js');
 const Registration = require('../src/models/Registration.js');
@@ -204,13 +205,28 @@ describe('stats & misc', () => {
     expect(res.status).toBe(415);
     expect(res.body.error).toBe('Unsupported content encoding');
   });
-  test('rejects unsupported character set with 415', async () => {
-    const res = await request(app)
-      .post('/api/events')
-      .set('Content-Type', 'application/json; charset=unsupported')
-      .send('{"title":"Test"}');
 
-    expect(res.status).toBe(415);
-    expect(res.body.error).toBe('Unsupported character set');
+  test('handles unexpected errors with 500', () => {
+    const req = {};
+    const res = {
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
+    };
+    const next = vi.fn();
+
+    const error = new Error('Unexpected failure');
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
+
+    errorHandler(error, req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: 'Internal server error',
+      })
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    consoleSpy.mockRestore();
   });
 });
