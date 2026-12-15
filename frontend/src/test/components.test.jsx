@@ -35,18 +35,20 @@ describe('Navbar', () => {
         <Navbar />
       </MemoryRouter>
     );
-    const toggleButton = screen.getByRole('button', { name: /toggle navigation menu/i });
+    const toggleButton = screen.getByRole('button', { name: 'Open navigation menu' });
     expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
 
     // Open mobile menu
     await userEvent.click(toggleButton);
     expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
+    expect(toggleButton).toHaveAccessibleName('Close navigation menu');
     const mobileMenu = document.getElementById('mobile-menu');
     expect(mobileMenu).toBeInTheDocument();
 
     // Close mobile menu
     await userEvent.click(toggleButton);
     expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+    expect(toggleButton).toHaveAccessibleName('Open navigation menu');
     expect(document.getElementById('mobile-menu')).not.toBeInTheDocument();
   });
 
@@ -56,7 +58,7 @@ describe('Navbar', () => {
         <Navbar />
       </MemoryRouter>
     );
-    const toggleButton = screen.getByRole('button', { name: /toggle navigation menu/i });
+    const toggleButton = screen.getByRole('button', { name: 'Open navigation menu' });
     await userEvent.click(toggleButton);
 
     const mobileMenu = document.getElementById('mobile-menu');
@@ -130,7 +132,7 @@ describe('RegistrationForm', () => {
 });
 
 describe('RegistrationList', () => {
-  test('renders responsive registration rows without horizontal overflow', () => {
+  test('renders mobile cards and a semantic desktop table for registrations', () => {
     const registrations = [
       {
         _id: 'reg-1',
@@ -140,8 +142,13 @@ describe('RegistrationList', () => {
       },
     ];
     render(<RegistrationList registrations={registrations} />);
-    expect(screen.getByText('Asha Sharma')).toBeInTheDocument();
-    expect(screen.getByText('asha.sharma.verylongemailaddress@subdomain.example.com')).toBeInTheDocument();
+    const mobileList = screen.getByRole('list', { name: 'Registered participants' });
+    const desktopTable = screen.getByRole('table', { name: 'Registered participants' });
+    expect(mobileList).toHaveTextContent('Asha Sharma');
+    expect(mobileList).toHaveTextContent('asha.sharma.verylongemailaddress@subdomain.example.com');
+    expect(desktopTable).toHaveTextContent('Asha Sharma');
+    expect(desktopTable).toHaveTextContent('asha.sharma.verylongemailaddress@subdomain.example.com');
+    expect(screen.getByRole('columnheader', { name: 'Email' })).toBeInTheDocument();
   });
 });
 
@@ -206,7 +213,7 @@ describe('EventDetails', () => {
     await userEvent.type(screen.getByLabelText('Email'), 'asha@example.com');
     await userEvent.click(screen.getByRole('button', { name: 'Register' }));
     expect(await screen.findByText('Registration successful!')).toBeInTheDocument();
-    expect(await screen.findByText('asha@example.com')).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Registered participants' })).toHaveTextContent('asha@example.com');
     expect(screen.getByText('Registration successful!')).toBeInTheDocument();
   });
 });
