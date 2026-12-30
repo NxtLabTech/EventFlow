@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 // Load the CommonJS app through require so the app and the tests share one Mongoose instance
 const require = createRequire(import.meta.url);
 const app = require('../src/app.js');
+const { errorHandler } = require('../src/middleware/errorHandler.js');
 const Event = require('../src/models/Event.js');
 const Registration = require('../src/models/Registration.js');
 const mongoose = require('mongoose');
@@ -178,5 +179,48 @@ describe('stats & misc', () => {
     const bad = await request(app).post('/api/events').set('Content-Type', 'application/json').send('{bad');
     expect(bad.status).toBe(400);
     expect((await request(app).get('/api/nope')).status).toBe(404);
+  });
+});
+
+describe('error handling', () => {
+  test('oversized JSON body returns 413', async () => {
+    const res = await request(app)
+      .post('/api/events')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ title: 'a'.repeat(110 * 1024) }));
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({ error: 'Payload too large' });
+  });
+
+  test('unsupported content encoding returns 415', async () => {
+    const res = await request(app)
+      .post('/api/events')
+      .set('Content-Type', 'application/json')
+      .set('Content-Encoding', 'unsupported-encoding')
+      .send('{}');
+    expect(res.status).toBe(415);
+    expect(res.body).toEqual({ error: 'Unsupported content encoding' });
+  });
+
+  test('unexpected errors still return 500', () => {
+    const res = {
+      statusCode: null,
+      body: null,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        this.body = payload;
+        return this;
+      },
+    };
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    errorHandler(new Error('boom'), {}, res, () => {});
+
+    expect(res.statusCode).toBe(500);
+    expect(res.body.error).toBe('Internal server error');
+    errSpy.mockRestore();
   });
 });
