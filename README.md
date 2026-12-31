@@ -213,6 +213,8 @@ cd analytics-service && python -m pytest
 cd admin && python manage.py test
 ```
 
+GitHub Actions runs these four suites on every push and pull request. The workflow is in `.github/workflows/tests.yml`.
+
 ## Future Improvements
 
 Ideas that are **not** implemented yet:
