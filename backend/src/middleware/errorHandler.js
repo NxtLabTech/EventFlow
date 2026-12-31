@@ -10,6 +10,11 @@ function errorHandler(err, req, res, next) {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Invalid JSON body' });
   }
+  // Express throws a URIError with status 400 when a URL parameter is not valid
+  // percent-encoding (for example /api/events/%E0%A4%A). The client sent a bad URL.
+  if (err instanceof URIError && err.status === 400) {
+    return res.status(400).json({ error: 'Malformed URL' });
+  }
   if (err instanceof HttpError) {
     const body = { error: err.message };
     if (err.details) body.details = err.details;
