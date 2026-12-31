@@ -179,4 +179,14 @@ describe('stats & misc', () => {
     expect(bad.status).toBe(400);
     expect((await request(app).get('/api/nope')).status).toBe(404);
   });
+
+  test('malformed percent-encoding in the URL returns 400, not 500', async () => {
+    const get = await request(app).get('/api/events/%E0%A4%A');
+    expect(get.status).toBe(400);
+    expect(get.body).toEqual({ error: 'Malformed URL' });
+
+    const post = await request(app).post('/api/events/%/register').send({ name: 'A', email: 'a@x.com' });
+    expect(post.status).toBe(400);
+    expect(post.body).toEqual({ error: 'Malformed URL' });
+  });
 });
