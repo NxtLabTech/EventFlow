@@ -1,3 +1,9 @@
+import importlib
+import os
+from unittest import mock
+
+from django.test import SimpleTestCase
+
 from datetime import datetime, timezone
 
 import mongomock
@@ -65,3 +71,59 @@ class AdminTests(TestCase):
     def test_admin_is_read_only(self):
         self.assertEqual(self.client.get("/eventdata/event/add/").status_code, 403)
         self.assertEqual(self.client.get(f"/eventdata/event/{Event.objects.get().pk}/delete/").status_code, 403)
+
+
+
+
+class DebugSettingsTests(SimpleTestCase):
+    SETTINGS_MODULE = "eventflow_admin.settings"
+
+    def _reload_settings(self, env_overrides=None, remove_keys=None):
+        settings_module = importlib.import_module(self.SETTINGS_MODULE)
+        env_copy = os.environ.copy()
+
+        for key in remove_keys or []:
+            env_copy.pop(key, None)
+
+        if env_overrides:
+            env_copy.update(env_overrides)
+
+        with mock.patch("dotenv.load_dotenv"), mock.patch.dict(
+            os.environ, env_copy, clear=True
+        ):
+            return importlib.reload(settings_module)
+
+    def tearDown(self):
+        settings_module = importlib.import_module(self.SETTINGS_MODULE)
+        importlib.reload(settings_module)
+
+    def test_debug_defaults_to_false_when_env_var_missing(self):
+        reloaded = self._reload_settings(
+            env_overrides={"DJANGO_SECRET_KEY": "test-secret-key"},
+            remove_keys=["DJANGO_DEBUG"],
+        )
+        self.assertFalse(reloaded.DEBUG)
+
+    def test_debug_enabled_when_env_var_is_true(self):
+        reloaded = self._reload_settings(
+            env_overrides={"DJANGO_DEBUG": "true"},
+            remove_keys=["DJANGO_SECRET_KEY"],
+        )
+        self.assertTrue(reloaded.DEBUG)
+
+    def test_debug_disabled_when_env_var_is_false(self):
+        reloaded = self._reload_settings(
+            env_overrides={
+                "DJANGO_DEBUG": "false",
+                "DJANGO_SECRET_KEY": "test-secret-key",
+            },
+        )
+        self.assertFalse(reloaded.DEBUG)
+
+    def test_missing_debug_and_secret_key_raises_runtime_error(self):
+        with self.assertRaises(RuntimeError):
+            self._reload_settings(
+                remove_keys=["DJANGO_DEBUG", "DJANGO_SECRET_KEY"],
+            )        
+
+
