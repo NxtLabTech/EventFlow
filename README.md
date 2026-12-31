@@ -128,8 +128,7 @@ Every service ships a `.env.example`; copy it to `.env` (which is git-ignored). 
 | `analytics-service/.env` | `MONGODB_URI` | Same database as the backend |
 | `admin/.env` | `MONGODB_URI` | Same database as the backend (used by `sync_from_mongo`) |
 | | `DJANGO_SECRET_KEY` | Required when `DJANGO_DEBUG=false` |
-| | `DJANGO_DEBUG` | `true` for local development |
-| | `DJANGO_ALLOWED_HOSTS` | Comma separated hosts |
+| | `DJANGO_DEBUG` | Defaults to `false`; set to `true` for local development || | `DJANGO_ALLOWED_HOSTS` | Comma separated hosts |
 
 ## API Endpoints
 
