@@ -13,7 +13,11 @@ export default function EventCard({ event }) {
       </p>
       <p className="text-sm text-slate-600">{event.location}</p>
       <p className="mt-3 text-xs text-slate-500">
-        Organized by {event.organizer} · Capacity {event.capacity}
+        Organized by {event.organizer}
+      </p>
+
+      <p className="mt-1 text-sm text-slate-600">
+        Registrations: {event.registrationCount ?? 0} / {event.capacity}
       </p>
     </Link>
   );

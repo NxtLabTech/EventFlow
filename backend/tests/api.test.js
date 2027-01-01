@@ -71,6 +71,44 @@ describe('events', () => {
     expect(res.body.map((e) => e.title)).toEqual(['Sooner', 'Later']);
   });
 
+  test('lists events with their registration counts', async () => {
+    const event1 = await createEvent({ title: 'Node Meetup' });
+    const event2 = await createEvent({ title: 'React Meetup' });
+    const event3 = await createEvent({ title: 'Python Meetup' });
+
+    await request(app)
+      .post(`/api/events/${event1._id}/register`)
+      .send({ name: 'Krishna', email: 'krishna@example.com' });
+
+    await request(app)
+      .post(`/api/events/${event1._id}/register`)
+      .send({ name: 'Rahul', email: 'rahul@example.com' });
+
+    await request(app)
+      .post(`/api/events/${event2._id}/register`)
+      .send({ name: 'Sneha', email: 'sneha@example.com' });
+
+    const res = await request(app).get('/api/events');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          _id: event1._id,
+          registrationCount: 2,
+        }),
+        expect.objectContaining({
+          _id: event2._id,
+          registrationCount: 1,
+        }),
+        expect.objectContaining({
+          _id: event3._id,
+          registrationCount: 0,
+        }),
+      ])
+    );
+  });
+
   test('gets an event by id with registration count', async () => {
     const event = await createEvent();
     const res = await request(app).get(`/api/events/${event._id}`);
