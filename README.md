@@ -73,7 +73,7 @@ cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
 npm run dev                 # or: npm start
 ```
 
-Check it: <http://localhost:5000/api/health> returns `{"status":"ok"}`.
+Check it: <http://localhost:5000/api/health> returns `{"status":"ok"}`, or `503` if MongoDB is unreachable.
 
 ### 2. Frontend (React, port 5173)
 
@@ -137,7 +137,7 @@ Base URL: `http://localhost:5000/api`. All bodies are JSON.
 
 | Method | Path | Description | Success |
 | --- | --- | --- | --- |
-| GET | `/health` | Health check | 200 |
+| GET | `/health` | Health check (pings MongoDB) | 200 |
 | POST | `/events` | Create an event | 201 |
 | GET | `/events` | List events (soonest first) | 200 |
 | GET | `/events/:id` | Event details, including `registrationCount` | 200 |
@@ -173,6 +173,7 @@ Rules: `title` (max 100), `date` (valid `YYYY-MM-DD`), `time` (`HH:MM`, 24h), `l
 | 404 | Event or route not found (a malformed id is also a 404) |
 | 409 | Duplicate registration, or the event is full |
 | 500 | Unexpected error (`{ "error": "Internal server error" }`; no stack traces) |
+| 503 | `/health` only: MongoDB is unreachable |
 
 "Upcoming" means the event date is today (UTC) or later.
 
