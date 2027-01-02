@@ -212,6 +212,27 @@ cd analytics-service && python -m pytest
 # Django admin (4 tests) - with the venv active
 cd admin && python manage.py test
 ```
+## Troubleshooting
+
+### MongoDB connection refused (`ECONNREFUSED 127.0.0.1:27017`)
+The backend and analytics services require a running MongoDB instance.
+- **Windows:** Open **Services** (`services.msc`), find **MongoDB Server**, and click **Start**.
+- **macOS (Homebrew):** Run `brew services start mongodb-community`.
+- **Linux:** Run `sudo systemctl start mongod`.
+- Alternatively, set `MONGODB_URI` in `.env` to a MongoDB Atlas connection string.
+
+### Port already in use (`5000`, `5173`, `8000`, or `8001`)
+Close the conflicting process, or run the service on a different port:
+- **Backend:** Change `PORT` in `backend/.env` (for example, `PORT=5001`).
+- **Frontend:** Run `npm run dev -- --port 5174` (and update `CORS_ORIGIN` in `backend/.env` if needed).
+- **FastAPI:** Run `uvicorn app.main:app --reload --port 8002`.
+- **Django admin:** Run `python manage.py runserver 8002`.
+
+### PowerShell blocks `.venv\Scripts\activate`
+If PowerShell shows a script execution policy error when activating a Python virtual environment, run this once and retry:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
 ## Future Improvements
 
