@@ -11,10 +11,15 @@ export class ApiError extends Error {
 async function request(path, options = {}) {
   let res;
   try {
-    res = await fetch(`${BASE_URL}${path}`, {
-      headers: { 'Content-Type': 'application/json' },
-      ...options,
-    });
+    const headers = {
+  ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+  ...options.headers,
+};
+
+res = await fetch(`${BASE_URL}${path}`, {
+  ...options,
+  headers,
+});
   } catch {
     throw new ApiError(0, 'Cannot reach the server. Is the backend running?');
   }
