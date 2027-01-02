@@ -7,6 +7,7 @@ import RegistrationForm from '../components/RegistrationForm.jsx';
 import EventCard from '../components/EventCard.jsx';
 import EventsList from '../pages/EventsList.jsx';
 import EventDetails from '../pages/EventDetails.jsx';
+import { api } from '../api/client.js';
 
 function mockFetch(status, body) {
   globalThis.fetch = vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body });
@@ -136,5 +137,36 @@ describe('EventDetails', () => {
     expect(await screen.findByText('Registration successful!')).toBeInTheDocument();
     expect(await screen.findByText('asha@example.com')).toBeInTheDocument();
     expect(screen.getByText('Registration successful!')).toBeInTheDocument();
+  });
+});
+describe('API request headers', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  test('does not add Content-Type when the request has no body', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [],
+    });
+
+    await api.listEvents();
+
+    const [, options] = fetch.mock.calls[0];
+
+    expect(options.headers).not.toHaveProperty('Content-Type');
+  });
+
+  test('adds Content-Type when the request has a body', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({ _id: '1' }),
+    });
+
+    await api.createEvent({ title: 'Demo Event' });
+
+    const [, options] = fetch.mock.calls[0];
+
+    expect(options.headers['Content-Type']).toBe('application/json');
   });
 });
