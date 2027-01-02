@@ -171,7 +171,7 @@ Rules: `title` (max 100), `date` (valid `YYYY-MM-DD`), `time` (`HH:MM`, 24h), `l
 | --- | --- |
 | 400 | Validation error (`{ "error": "Validation failed", "details": { "field": "message" } }`) or invalid JSON |
 | 404 | Event or route not found (a malformed id is also a 404) |
-| 409 | Duplicate registration, or the event is full |
+| 409 | Duplicate registration, event is full, or registration attempted for a past event |
 | 500 | Unexpected error (`{ "error": "Internal server error" }`; no stack traces) |
 
 "Upcoming" means the event date is today (UTC) or later.
@@ -200,7 +200,7 @@ Django's own SQLite database (`admin/db.sqlite3`) also stores the admin login us
 ## Testing
 
 ```bash
-# Backend (17 tests) - spins up an in-memory MongoDB
+# Backend (20 tests) - spins up an in-memory MongoDB
 cd backend && npm test
 
 # Frontend (11 tests)

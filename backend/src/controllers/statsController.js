@@ -15,4 +15,4 @@ async function getStats(req, res) {
   res.json({ totalEvents, totalRegistrations, upcomingEvents });
 }
 
-module.exports = { getStats };
+module.exports = { getStats, startOfTodayUTC };

@@ -1,3 +1,4 @@
+
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -9,7 +10,11 @@ import EventsList from '../pages/EventsList.jsx';
 import EventDetails from '../pages/EventDetails.jsx';
 
 function mockFetch(status, body) {
-  globalThis.fetch = vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body });
+  globalThis.fetch = vi.fn().mockResolvedValue({
+    ok: status < 400,
+    status,
+    json: async () => body,
+  });
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -88,7 +93,15 @@ describe('EventsList', () => {
 
   test('renders event cards', async () => {
     mockFetch(200, [
-      { _id: '1', title: 'Node Meetup', date: '2099-01-15T00:00:00.000Z', time: '18:30', location: 'Hyderabad', organizer: 'Org', capacity: 10 },
+      {
+        _id: '1',
+        title: 'Node Meetup',
+        date: '2099-01-15T00:00:00.000Z',
+        time: '18:30',
+        location: 'Hyderabad',
+        organizer: 'Org',
+        capacity: 10,
+      },
     ]);
     render(<MemoryRouter><EventsList /></MemoryRouter>);
     expect(await screen.findByText('Node Meetup')).toBeInTheDocument();
@@ -97,42 +110,152 @@ describe('EventsList', () => {
 
 describe('EventCard', () => {
   test('links to the event details page', () => {
-    const event = { _id: 'xyz', title: 'T', date: '2099-01-15T00:00:00.000Z', time: '09:00', location: 'L', organizer: 'O', capacity: 5 };
+    const event = {
+      _id: 'xyz',
+      title: 'T',
+      date: '2099-01-15T00:00:00.000Z',
+      time: '09:00',
+      location: 'L',
+      organizer: 'O',
+      capacity: 5,
+    };
     render(<MemoryRouter><EventCard event={event} /></MemoryRouter>);
     expect(screen.getByRole('link')).toHaveAttribute('href', '/events/xyz');
   });
 });
 
 describe('EventDetails', () => {
-  const event = { _id: 'e1', title: 'Node Meetup', description: '', date: '2099-01-15T00:00:00.000Z', time: '18:30', location: 'L', organizer: 'O', capacity: 5, registrationCount: 0 };
+  const event = {
+    _id: 'e1',
+    title: 'Node Meetup',
+    description: '',
+    date: '2099-01-15T00:00:00.000Z',
+    time: '18:30',
+    location: 'L',
+    organizer: 'O',
+    capacity: 5,
+    registrationCount: 0,
+  };
+
+  function getUTCDate(offsetDays) {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() + offsetDays);
+    return `${date.toISOString().slice(0, 10)}T00:00:00.000Z`;
+  }
+
+  function mockEventDetailsFetch(eventData) {
+    globalThis.fetch = vi.fn(async (url) => ({
+      ok: true,
+      status: 200,
+      json: async () =>
+        url.endsWith('/registrations') ? [] : eventData,
+    }));
+  }
 
   function renderDetails() {
     render(
       <MemoryRouter initialEntries={['/events/e1']}>
-        <Routes><Route path='/events/:id' element={<EventDetails />} /></Routes>
+        <Routes>
+          <Route path="/events/:id" element={<EventDetails />} />
+        </Routes>
       </MemoryRouter>
     );
   }
 
   test('shows the not-found state for an unknown event', async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: 'Event not found' }) });
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      json: async () => ({ error: 'Event not found' }),
+    });
     renderDetails();
     expect(await screen.findByText('Event not found')).toBeInTheDocument();
   });
 
+  test('disables registration for a past event', async () => {
+    const pastEvent = { ...event, date: getUTCDate(-1) };
+    mockEventDetailsFetch(pastEvent);
+
+    renderDetails();
+
+    expect(
+      await screen.findByText(/event has already ended/i)
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole('button', { name: 'Register' })
+    ).toBeDisabled();
+  });
+
+  test('keeps registration enabled for an event happening today', async () => {
+    const todayEvent = { ...event, date: getUTCDate(0) };
+    mockEventDetailsFetch(todayEvent);
+
+    renderDetails();
+
+    expect(
+      await screen.findByText('Node Meetup')
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole('button', { name: 'Register' })
+    ).toBeEnabled();
+  });
+
+  test('keeps registration enabled for a future event', async () => {
+    const futureEvent = { ...event, date: getUTCDate(1) };
+    mockEventDetailsFetch(futureEvent);
+
+    renderDetails();
+
+    expect(
+      await screen.findByText('Node Meetup')
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole('button', { name: 'Register' })
+    ).toBeEnabled();
+  });
+
   test('keeps the success message after registering (page refreshes in the background)', async () => {
     let registered = false;
+
     globalThis.fetch = vi.fn(async (url, opts) => {
-      await new Promise((r) => setTimeout(r, 30)); // real network latency makes a loading state visible
-      const ok = (body, status = 200) => ({ ok: true, status, json: async () => body });
-      if (opts?.method === 'POST') { registered = true; return ok({ _id: 'r1' }, 201); }
-      if (url.endsWith('/registrations')) return ok(registered ? [{ _id: 'r1', name: 'Asha', email: 'asha@example.com', registeredAt: '2026-01-01T00:00:00Z' }] : []);
+      await new Promise((r) => setTimeout(r, 30));
+
+      const ok = (body, status = 200) => ({
+        ok: true,
+        status,
+        json: async () => body,
+      });
+
+      if (opts?.method === 'POST') {
+        registered = true;
+        return ok({ _id: 'r1' }, 201);
+      }
+
+      if (url.endsWith('/registrations')) {
+        return ok(
+          registered
+            ? [{
+              _id: 'r1',
+              name: 'Asha',
+              email: 'asha@example.com',
+              registeredAt: '2026-01-01T00:00:00Z',
+            }]
+            : []
+        );
+      }
+
       return ok({ ...event, registrationCount: registered ? 1 : 0 });
     });
+
     renderDetails();
+
     await userEvent.type(await screen.findByLabelText('Name'), 'Asha');
     await userEvent.type(screen.getByLabelText('Email'), 'asha@example.com');
     await userEvent.click(screen.getByRole('button', { name: 'Register' }));
+
     expect(await screen.findByText('Registration successful!')).toBeInTheDocument();
     expect(await screen.findByText('asha@example.com')).toBeInTheDocument();
     expect(screen.getByText('Registration successful!')).toBeInTheDocument();

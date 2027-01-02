@@ -24,6 +24,9 @@ export default function EventDetails() {
   const e = event.data;
   const isFull = e.registrationCount >= e.capacity;
 
+  const todayUTC = new Date().toISOString().slice(0, 10);
+  const isPast = e.date.slice(0, 10) < todayUTC;
+
   async function handleDelete() {
     if (!window.confirm(`Delete "${e.title}" and all its registrations?`)) return;
     try {
@@ -67,8 +70,22 @@ export default function EventDetails() {
         </dl>
       </section>
 
-      <RegistrationForm eventId={id} disabled={isFull} onRegistered={handleRegistered} />
-      {isFull && <p className="text-sm text-amber-700">This event is full. Registration is closed.</p>}
+      <RegistrationForm
+        eventId={id}
+        disabled={isFull || isPast}
+        onRegistered={handleRegistered}
+      />
+      {isPast && (
+        <p className="text-sm text-amber-700">
+          This event has already ended. Registration is closed.
+        </p>
+      )}
+
+      {isFull && !isPast && (
+        <p className="text-sm text-amber-700">
+          This event is full. Registration is closed.
+        </p>
+      )}
 
       <section>
         <h2 className="mb-3 text-lg font-semibold">Registered participants</h2>
