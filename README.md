@@ -200,16 +200,16 @@ Django's own SQLite database (`admin/db.sqlite3`) also stores the admin login us
 ## Testing
 
 ```bash
-# Backend (17 tests) - spins up an in-memory MongoDB
+# Backend - spins up an in-memory MongoDB
 cd backend && npm test
 
-# Frontend (11 tests)
+# Frontend
 cd frontend && npm test
 
-# FastAPI (5 tests) - with the venv active
+# FastAPI - with the venv active
 cd analytics-service && python -m pytest
 
-# Django admin (4 tests) - with the venv active
+# Django admin - with the venv active
 cd admin && python manage.py test
 ```
 
